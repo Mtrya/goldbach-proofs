@@ -5596,6 +5596,280 @@ lemma JG_eq_grouped (n : ℕ) (B : Set ℝ) (hB : MeasurableSet B) :
 end AnnulusParseval
 
 
+section EvenProjection
+
+/-! ### Even-frequency projection
+
+For even `n`, the even-`m` part of the grouped signed sum is extracted exactly by
+the frequency projector `(1 + (-1)^(m-n)) / 2`: it equals half of the plain plus the
+half-shifted `J` values, minus the `m = n` diagonal. The twisted term is the `J`
+functional over the half-period translate of the set, because `GE` at a half-integer
+is the parity sign. -/
+
+/-- `GE` at a half-integer is the parity sign of `j`. -/
+lemma GE_half_int (j : ℤ) : GE ((j:ℝ) / 2) = if j % 2 = 0 then 1 else -1 := by
+  have hsplit : (j:ℝ)/2 = (j:ℝ)*(1/2) := by ring
+  rw [hsplit, GE_int_mul j (1/2)]
+  rcases Int.emod_two_eq_zero_or_one j with h | h
+  · rw [if_pos h]
+    obtain ⟨k, hk⟩ := Int.dvd_of_emod_eq_zero h
+    have hc : (2 * Real.pi * Complex.I) * (j:ℂ) * (1/2:ℝ)
+        = (k:ℂ) * (2 * Real.pi * Complex.I) := by
+      rw [hk]; push_cast; ring
+    rw [hc, Complex.exp_int_mul_two_pi_mul_I]
+  · rw [if_neg (fun h0 => by rw [h0] at h; linarith)]
+    have hd : 2 ∣ j - 1 := ⟨j / 2, by have := Int.emod_add_mul_ediv j 2; rw [h] at this; linarith⟩
+    obtain ⟨k, hk⟩ := hd
+    have hj : j = 2 * k + 1 := by linarith
+    have hc : (2 * Real.pi * Complex.I) * (j:ℂ) * (1/2:ℝ)
+        = (k:ℂ) * (2 * Real.pi * Complex.I) + Real.pi * Complex.I := by
+      rw [hj]; push_cast; ring
+    rw [hc, Complex.exp_add, Complex.exp_int_mul_two_pi_mul_I, Complex.exp_pi_mul_I]
+    norm_num
+
+/-- The half-period translate of `B`, folded back into the unit interval:
+`u ∈ shiftHalf B ↔ u + 1/2 ∈ B ∨ u - 1/2 ∈ B`. -/
+noncomputable def shiftHalf (B : Set ℝ) : Set ℝ :=
+  (fun t : ℝ => t + 1 / 2) ⁻¹' B ∪ (fun t : ℝ => t - 1 / 2) ⁻¹' B
+
+lemma mem_shiftHalf {B : Set ℝ} {u : ℝ} :
+    u ∈ shiftHalf B ↔ u + 1 / 2 ∈ B ∨ u - 1 / 2 ∈ B := by
+  unfold shiftHalf
+  simp only [Set.mem_union, Set.mem_preimage]
+
+lemma measurableSet_shiftHalf {B : Set ℝ} (hB : MeasurableSet B) :
+    MeasurableSet (shiftHalf B) := by
+  unfold shiftHalf
+  exact (hB.preimage (measurable_id.add measurable_const)).union
+    (hB.preimage (measurable_id.sub measurable_const))
+
+/-- The annulus integral over the half-period translate carries the parity sign:
+`+` for even frequency, `-` for odd. -/
+lemma annInt_shiftHalf (j : ℤ) (B : Set ℝ) (hB : MeasurableSet B) (hBsub : B ⊆ Set.Icc (0:ℝ) 1) :
+    annInt j (shiftHalf B) = (if j % 2 = 0 then (1:ℂ) else -1) * annInt j B := by
+  classical
+  have hint : IntervalIntegrable (B.indicator (fun t => GE ((j:ℝ) * t)))
+      MeasureTheory.volume (0:ℝ) 1 :=
+    intervalIntegrable_indicator_continuous (continuous_GE_int_mul j) hB
+  have hintL : IntervalIntegrable (B.indicator (fun t => GE ((j:ℝ) * t)))
+      MeasureTheory.volume (0:ℝ) (1/2:ℝ) :=
+    hint.mono (Set.uIcc_subset_uIcc (by simp only [Set.mem_uIcc]; norm_num)
+      (by simp only [Set.mem_uIcc]; norm_num)) le_rfl
+  have hintR : IntervalIntegrable (B.indicator (fun t => GE ((j:ℝ) * t)))
+      MeasureTheory.volume (1/2:ℝ) 1 :=
+    hint.mono (Set.uIcc_subset_uIcc (by simp only [Set.mem_uIcc]; norm_num)
+      (by simp only [Set.mem_uIcc]; norm_num)) le_rfl
+  have hintNL : IntervalIntegrable ((shiftHalf B).indicator (fun t => GE ((j:ℝ) * t)))
+      MeasureTheory.volume (0:ℝ) (1/2:ℝ) :=
+    (intervalIntegrable_indicator_continuous (continuous_GE_int_mul j)
+      (measurableSet_shiftHalf hB)).mono
+      (Set.uIcc_subset_uIcc (by simp only [Set.mem_uIcc]; norm_num)
+      (by simp only [Set.mem_uIcc]; norm_num)) le_rfl
+  have hintNR : IntervalIntegrable ((shiftHalf B).indicator (fun t => GE ((j:ℝ) * t)))
+      MeasureTheory.volume (1/2:ℝ) 1 :=
+    (intervalIntegrable_indicator_continuous (continuous_GE_int_mul j)
+      (measurableSet_shiftHalf hB)).mono
+      (Set.uIcc_subset_uIcc (by simp only [Set.mem_uIcc]; norm_num)
+      (by simp only [Set.mem_uIcc]; norm_num)) le_rfl
+  have hae0 : ∀ᵐ t ∂MeasureTheory.volume, t ≠ (0:ℝ) := by
+    rw [MeasureTheory.ae_iff]
+    have hset : {t : ℝ | ¬ (t ≠ 0)} = {0} := by
+      ext t; simp only [Set.mem_setOf, not_not]; tauto
+    rw [hset]
+    simpa using Real.volume_singleton (0:ℝ)
+  have haeH : ∀ᵐ t ∂MeasureTheory.volume, t ≠ (1/2:ℝ) := by
+    rw [MeasureTheory.ae_iff]
+    have hset : {t : ℝ | ¬ (t ≠ 1/2)} = {1/2} := by
+      ext t; simp only [Set.mem_setOf, not_not]; tauto
+    rw [hset]
+    simpa using Real.volume_singleton (1/2:ℝ)
+  have hL : ∫ t in (0:ℝ)..(1/2), (shiftHalf B).indicator (fun t' => GE ((j:ℝ) * t')) t
+      = ∫ t in (0:ℝ)..(1/2), B.indicator (fun u => GE ((j:ℝ) * (u - 1/2))) (t + 1/2) := by
+    rw [intervalIntegral.integral_congr_ae]
+    exact haeH.mono (fun t htne hmem => by
+      rcases lt_or_gt_of_ne htne with ht | ht
+      · have hnotin : t - 1/2 ∉ B := by
+          intro hb
+          have hle := hBsub hb
+          simp only [Set.mem_Icc] at hle
+          linarith
+        have hreq : ((t + 1/2 ∈ B ∨ t - 1/2 ∈ B) ↔ t + 1/2 ∈ B) :=
+          ⟨fun h => h.resolve_right hnotin, fun h => Or.inl h⟩
+        simp only [mem_shiftHalf, Set.indicator_apply, hreq]
+        by_cases hb : t + 1/2 ∈ B
+        · rw [if_pos hb, if_pos hb, show (t + 1/2) - 1/2 = t by ring]
+        · rw [if_neg hb, if_neg hb]
+      · exfalso
+        rcases Set.mem_uIoc.mp hmem with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> linarith)
+  have hR : ∫ t in (1/2:ℝ)..1, (shiftHalf B).indicator (fun t' => GE ((j:ℝ) * t')) t
+      = ∫ t in (1/2:ℝ)..1, B.indicator (fun u => GE ((j:ℝ) * (u + 1/2))) (t - 1/2) := by
+    rw [intervalIntegral.integral_congr_ae]
+    exact haeH.mono (fun t htne hmem => by
+      rcases lt_or_gt_of_ne htne with ht | ht
+      · exfalso
+        rcases Set.mem_uIoc.mp hmem with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> linarith
+      · have hnotin : t + 1/2 ∉ B := by
+          intro hb
+          have hle := hBsub hb
+          simp only [Set.mem_Icc] at hle
+          linarith
+        have hreq : ((t + 1/2 ∈ B ∨ t - 1/2 ∈ B) ↔ t - 1/2 ∈ B) :=
+          ⟨fun h => h.resolve_left hnotin, fun h => Or.inr h⟩
+        simp only [mem_shiftHalf, Set.indicator_apply, hreq]
+        by_cases hb : t - 1/2 ∈ B
+        · rw [if_pos hb, if_pos hb, show (t - 1/2) + 1/2 = t by ring]
+        · rw [if_neg hb, if_neg hb])
+  have hsignL : ∫ u in (1/2:ℝ)..1, B.indicator (fun v => GE ((j:ℝ) * (v - 1/2))) u
+      = GE (-(j:ℝ)/2) * ∫ u in (1/2:ℝ)..1, B.indicator (fun t => GE ((j:ℝ) * t)) u := by
+    rw [← intervalIntegral.integral_const_mul (GE (-(j:ℝ)/2))]
+    refine intervalIntegral.integral_congr (fun u hu => ?_)
+    by_cases hb : u ∈ B
+    · rw [Set.indicator_of_mem hb, Set.indicator_of_mem hb]
+      have hsplit : (j:ℝ)*(u - 1/2) = (j:ℝ)*u + (-(j:ℝ)/2) := by ring
+      rw [hsplit, GE_add]; ring
+    · rw [Set.indicator_of_notMem hb, Set.indicator_of_notMem hb]; ring
+  have hsignR : ∫ u in (0:ℝ)..(1/2), B.indicator (fun v => GE ((j:ℝ) * (v + 1/2))) u
+      = GE ((j:ℝ)/2) * ∫ u in (0:ℝ)..(1/2), B.indicator (fun t => GE ((j:ℝ) * t)) u := by
+    rw [← intervalIntegral.integral_const_mul (GE ((j:ℝ)/2))]
+    refine intervalIntegral.integral_congr (fun u hu => ?_)
+    by_cases hb : u ∈ B
+    · rw [Set.indicator_of_mem hb, Set.indicator_of_mem hb]
+      have hsplit : (j:ℝ)*(u + 1/2) = (j:ℝ)*u + ((j:ℝ)/2) := by ring
+      rw [hsplit, GE_add]; ring
+    · rw [Set.indicator_of_notMem hb, Set.indicator_of_notMem hb]; ring
+  have hzeroR : ∫ u in (1:ℝ)..(3/2), B.indicator (fun t => GE ((j:ℝ) * t)) u = 0 := by
+    rw [intervalIntegral.integral_congr_ae' (f := B.indicator (fun t => GE ((j:ℝ) * t)))
+      (g := fun _ => (0:ℂ)) (a := 1) (b := 3/2)
+      (h := Filter.Eventually.of_forall (fun u hu => by
+        have h1 : (1:ℝ) < u := hu.1
+        have hnotin : u ∉ B := by
+          intro hb
+          have hle := hBsub hb
+          simp only [Set.mem_Icc] at hle
+          linarith
+        simp [hnotin]))
+      (h' := Filter.Eventually.of_forall (fun x hx => by
+        have h1 : (3/2:ℝ) < x := hx.1
+        have h2 : x ≤ (1:ℝ) := hx.2
+        linarith))]
+    simp
+  have hzeroL : ∫ u in (-1/2:ℝ)..(0:ℝ), B.indicator (fun t => GE ((j:ℝ) * t)) u = 0 := by
+    rw [intervalIntegral.integral_congr_ae (f := B.indicator (fun t => GE ((j:ℝ) * t)))
+      (g := fun _ => (0:ℂ)) (a := -1/2) (b := 0)
+      (h := hae0.mono (fun u hune hmem => by
+        rcases Set.mem_uIoc.mp hmem with ⟨h1, h2⟩ | ⟨h1, h2⟩
+        · have hlt : u < 0 := lt_of_le_of_ne h2 hune
+          have hnotin : u ∉ B := by
+            intro hb
+            have hle := hBsub hb
+            simp only [Set.mem_Icc] at hle
+            linarith
+          simp [hnotin]
+        · linarith))]
+    simp
+  have hGE : GE (-(j:ℝ)/2) = GE ((j:ℝ)/2) := by
+    have h0 : GE ((0:ℝ)) = 1 := by simp [GE]
+    have hprod : GE (-(j:ℝ)/2) * GE ((j:ℝ)/2) = 1 := by
+      have h1 := GE_add (-(j:ℝ)/2) ((j:ℝ)/2)
+      have h2 : -(j:ℝ)/2 + (j:ℝ)/2 = 0 := by ring
+      rw [h1, h2]
+      exact h0
+    rcases Int.emod_two_eq_zero_or_one j with h | h
+    · have hr : GE ((j:ℝ)/2) = 1 := by rw [GE_half_int j, if_pos h]
+      rw [hr, mul_one] at hprod
+      rw [hprod, hr]
+    · have hr : GE ((j:ℝ)/2) = -(1:ℂ) := by
+        rw [GE_half_int j, if_neg (fun h0 => by rw [h0] at h; linarith)]
+      rw [hr, mul_neg_one] at hprod
+      rw [hr]
+      exact neg_eq_iff_eq_neg.mp hprod
+  calc annInt j (shiftHalf B)
+      = ∫ t in (0:ℝ)..1, (shiftHalf B).indicator (fun t' => GE ((j:ℝ) * t')) t := rfl
+    _ = (∫ t in (0:ℝ)..(1/2), (shiftHalf B).indicator (fun t' => GE ((j:ℝ) * t')) t)
+        + (∫ t in (1/2:ℝ)..1, (shiftHalf B).indicator (fun t' => GE ((j:ℝ) * t')) t) := by
+        rw [← intervalIntegral.integral_add_adjacent_intervals hintNL hintNR]
+    _ = (∫ t in (0:ℝ)..(1/2), B.indicator (fun u => GE ((j:ℝ) * (u - 1/2))) (t + 1/2))
+        + (∫ t in (1/2:ℝ)..1, B.indicator (fun u => GE ((j:ℝ) * (u + 1/2))) (t - 1/2)) := by
+        rw [hL, hR]
+    _ = (∫ u in (1/2:ℝ)..1, B.indicator (fun v => GE ((j:ℝ) * (v - 1/2))) u)
+        + (∫ u in (0:ℝ)..(1/2), B.indicator (fun v => GE ((j:ℝ) * (v + 1/2))) u) := by
+        rw [intervalIntegral.integral_comp_add_right,
+          intervalIntegral.integral_comp_sub_right]
+        norm_num
+    _ = GE (-(j:ℝ)/2) * (∫ u in (1/2:ℝ)..1, B.indicator (fun t => GE ((j:ℝ) * t)) u)
+        + GE ((j:ℝ)/2) * (∫ u in (0:ℝ)..(1/2), B.indicator (fun t => GE ((j:ℝ) * t)) u) := by
+        rw [hsignL, hsignR]
+    _ = GE ((j:ℝ)/2) * ((∫ u in (0:ℝ)..(1/2), B.indicator (fun t => GE ((j:ℝ) * t)) u)
+        + (∫ u in (1/2:ℝ)..1, B.indicator (fun t => GE ((j:ℝ) * t)) u)) := by
+        rw [hGE]; ring
+    _ = GE ((j:ℝ)/2) * (∫ t in (0:ℝ)..1, B.indicator (fun t' => GE ((j:ℝ) * t')) t) := by
+        rw [← intervalIntegral.integral_add_adjacent_intervals hintL hintR]
+    _ = (if j % 2 = 0 then (1:ℂ) else -1) * annInt j B := by
+        rw [GE_half_int]; rfl
+
+/-- **Even-frequency projection.** For even `n`, the even-`m`, off-diagonal part of the
+grouped Goldbach sum is exactly half of `JG` at `B` plus `JG` at the half-period
+translate `shiftHalf B`, minus the `m = n` diagonal term. -/
+lemma JG_even_projection (n : ℕ) (hn : Even n) (B : Set ℝ) (hB : MeasurableSet B)
+    (hBsub : B ⊆ Set.Icc (0:ℝ) 1) :
+    ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re
+      = (JG n B + JG n (shiftHalf B)) / 2 - goldbachConv n n * (annInt 0 B).re := by
+  obtain ⟨k, hk⟩ := hn
+  have hn_even : n % 2 = 0 := by rw [hk]; omega
+  have hpar : ∀ m : ℕ, (((m:ℤ) - (n:ℤ)) % 2 = 0 ↔ m % 2 = 0) := by
+    intro m
+    have hnz : (n:ℤ) = 2 * (k:ℤ) := by rw [hk]; push_cast; ring
+    have h1 : ((m:ℤ) - (n:ℤ)) % 2 = (m:ℤ) % 2 := by rw [hnz]; omega
+    have h2 : (m:ℤ) % 2 = ((m % 2 : ℕ) : ℤ) := (Int.natCast_mod m 2).symm
+    rw [h1, h2, Nat.cast_eq_zero]
+  have hshift : ∀ m : ℕ, (annInt ((m:ℤ) - (n:ℤ)) (shiftHalf B)).re
+      = (if m % 2 = 0 then (1:ℝ) else -1) * (annInt ((m:ℤ) - (n:ℤ)) B).re := by
+    intro m
+    by_cases hm2 : m % 2 = 0
+    · rw [annInt_shiftHalf ((m:ℤ) - (n:ℤ)) B hB hBsub, if_pos ((hpar m).mpr hm2),
+        if_pos hm2, one_mul, one_mul]
+    · rw [annInt_shiftHalf ((m:ℤ) - (n:ℤ)) B hB hBsub, if_neg (fun h => hm2 ((hpar m).mp h)),
+        if_neg hm2, neg_one_mul, Complex.neg_re, neg_one_mul]
+  have hmain : JG n B + JG n (shiftHalf B)
+      = 2 * ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0),
+          goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re := by
+    rw [JG_eq_grouped n B hB, JG_eq_grouped n (shiftHalf B) (measurableSet_shiftHalf hB),
+      ← Finset.sum_add_distrib, Finset.sum_filter, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun m _ => ?_
+    rw [hshift m]
+    by_cases hm2 : m % 2 = 0
+    · rw [if_pos hm2, if_pos hm2]; ring
+    · rw [if_neg hm2, if_neg hm2]; ring
+  have hhalf : ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re
+      = (JG n B + JG n (shiftHalf B)) / 2 := by
+    rw [hmain]; ring
+  have hinsert : (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0)
+      = insert n ((Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n)) := by
+    ext m
+    simp only [Finset.mem_filter, Finset.mem_insert]
+    by_cases hmn : m = n
+    · rw [hmn]
+      simp only [Finset.mem_insert, eq_self_iff_true, true_or, iff_true,
+        Finset.mem_filter, Finset.mem_range]
+      exact ⟨by omega, hn_even⟩
+    · simp only [Finset.mem_insert, ne_eq, hmn, false_or, Finset.mem_filter,
+        not_false_iff, and_true]
+  have hfin : ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re
+      = goldbachConv n n * (annInt ((n:ℤ) - (n:ℤ)) B).re
+        + ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+          goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re := by
+    rw [hinsert, Finset.sum_insert (by simp)]
+  calc ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re
+    _ = (JG n B + JG n (shiftHalf B)) / 2 - goldbachConv n n * (annInt ((n:ℤ) - (n:ℤ)) B).re := by
+        linarith
+    _ = (JG n B + JG n (shiftHalf B)) / 2 - goldbachConv n n * (annInt 0 B).re := by
+        rw [sub_self]
+
+
 section KernelCollapse
 
 open scoped ComplexConjugate
