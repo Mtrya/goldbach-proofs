@@ -602,6 +602,59 @@ lemma Hf_lt_n (n : ℕ) (hn : 2^63 ≤ n) : Hf n < n := by
       _ < (n:ℝ) := htwo3
   exact Nat.cast_lt.mp hreal
 
+/-- The remainder region lives inside `(0,1)`: its arcs have `Qf n < q ≤ Q1f n`, so the
+Farey point `a/q` lies in `[1/q, 1-1/q]` while the radius `Hf n/(qn) < 1/q` by `Hf_lt_n`. -/
+lemma remainderRegion_subset_Icc (n : ℕ) (hn : 2^63 ≤ n) :
+    remainderRegion n ⊆ Set.Icc (0:ℝ) 1 := by
+  have hf : Hf n < n := Hf_lt_n n hn
+  have hQ1 : 1 ≤ Qf n := by
+    have hl : 1 ≤ Nat.log 2 (n + 2) :=
+      Nat.succ_le_of_lt (Nat.log_pos (by norm_num : 1 < 2) (by have := hn; omega))
+    show 1 ≤ (Nat.log 2 (n + 2)) ^ 2
+    nlinarith
+  intro t ht
+  have hwa : t ∈ wideArcsRegion n := ht.1.1
+  have hna : t ∉ arcsRegion n := ht.1.2
+  have hnl : t ∉ lowWideArcsRegion n := fun hcon => ht.2 ⟨hcon, hna⟩
+  obtain ⟨q, a, hq1, hqQ1, haq, hcop, hdist⟩ := hwa
+  have hqQf : Qf n < q := by
+    by_contra hcon
+    exact hnl ⟨q, a, hq1, le_of_not_gt hcon, haq, hcop, hdist⟩
+  have h1q : 1 < q := lt_of_le_of_lt hQ1 hqQf
+  have hane0 : a ≠ 0 := by
+    intro h0
+    rw [h0] at hcop
+    have hq1' := (Nat.coprime_zero_left q).mp hcop
+    omega
+  have hlt : a < q := by
+    rcases Nat.lt_or_ge a q with h | h
+    · exact h
+    · have heq : a = q := le_antisymm haq h
+      rw [heq] at hcop
+      have hq1' := (Nat.coprime_self q).mp hcop
+      omega
+  have ha1 : 1 ≤ a := Nat.pos_of_ne_zero hane0
+  have hq0 : 0 < (q:ℝ) := Nat.cast_pos.mpr (by omega)
+  have hn0 : 0 < (n:ℝ) := Nat.cast_pos.mpr (by omega)
+  have hqne : (q:ℝ) ≠ 0 := ne_of_gt hq0
+  have hrad : (Hf n:ℝ) / ((q:ℝ)*(n:ℝ)) < 1/(q:ℝ) := by
+    rw [div_lt_iff₀ (mul_pos hq0 hn0)]
+    field_simp
+    exact_mod_cast hf
+  have ha1r : (1:ℝ) ≤ (a:ℝ) := by exact_mod_cast ha1
+  have hage : (1:ℝ)/(q:ℝ) ≤ (a:ℝ)/(q:ℝ) := (div_le_div_iff_of_pos_right hq0).mpr ha1r
+  have hale : (a:ℝ)/(q:ℝ) + 1/(q:ℝ) ≤ 1 := by
+    have h1 : ((a:ℝ) + 1)/(q:ℝ) ≤ 1 := by
+      rw [div_le_one hq0]
+      exact_mod_cast (show a + 1 ≤ q from by omega)
+    rwa [add_div] at h1
+  obtain ⟨hd1, hd2⟩ := abs_le.mp hdist
+  have ht0 : 0 < t := by
+    have hq0r : 0 < 1/(q:ℝ) := div_pos one_pos hq0
+    linarith
+  have ht1 : t < 1 := by linarith
+  exact ⟨le_of_lt ht0, ht1.le⟩
+
 /-- **The route partition.** The weighted Goldbach count `JG n univ` splits exactly into
 the five route pieces: major arcs, low-modulus skirt, the target band
 (`remainder ∩ inner`), the outer skirt (`remainder \ inner`) and the deep minor arcs.
@@ -7006,6 +7059,19 @@ lemma even_part_bound_of_parts (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e :
     tauto
   rw [hunion, Finset.sum_union hdisj]
   linarith
+
+/-- The even-`m` half of the off-diagonal series over `remainder ∖ inner`, rewritten
+through `JG` on the target set and its half-shift — the hook for the two-window
+kernel-model premise (P2). -/
+lemma even_part_via_JG (n : ℕ) (heven : Even n)
+    (hB : MeasurableSet (remainderRegion n \ innerRegion n))
+    (hsub : remainderRegion n \ innerRegion n ⊆ Set.Icc (0:ℝ) 1) :
+    ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re
+      = (JG n (remainderRegion n \ innerRegion n)
+          + JG n (shiftHalf (remainderRegion n \ innerRegion n))) / 2
+        - goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re :=
+  JG_even_projection n heven _ hB hsub
 
 /-- **Remaining deep core (even-`m` half).** The even-`m` part of the grouped
 off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`.
