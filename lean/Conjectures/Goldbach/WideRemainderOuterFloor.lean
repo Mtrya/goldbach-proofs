@@ -5281,6 +5281,281 @@ lemma abs_sum_moebius_div_le_two (y : ℕ) (hy : 0 < y) :
 end MertensInput
 
 
+section OddElim
+
+/-- `GW k` vanishes off the primes. -/
+private lemma GW_of_not_prime (k : ℕ) (hnp : ¬Nat.Prime k) : GW k = 0 := by
+  simp only [GW]
+  exact if_neg hnp
+
+/-- A nonzero `GW` value forces primality. -/
+private lemma prime_of_GW_ne_zero {k : ℕ} (h : GW k ≠ 0) : Nat.Prime k := by
+  by_contra hnp
+  exact h (GW_of_not_prime k hnp)
+
+/-- Even primes are exactly `2`. -/
+private lemma prime_even_eq_two (p : ℕ) (hp : Nat.Prime p) (h0 : p % 2 = 0) : p = 2 := by
+  have hd : 2 ∣ p := ⟨p / 2, by omega⟩
+  rcases hp.eq_one_or_self_of_dvd 2 hd with h1 | h2
+  · exact absurd h1 (by norm_num)
+  · exact h2.symm
+
+/-- For an odd target `m`, any prime pair `(i, m-i)` must contain `2`. -/
+private lemma pair_contains_two_of_odd {m i : ℕ} (hmodd : m % 2 = 1) (hip : Nat.Prime i)
+    (hmp : Nat.Prime (m - i)) : i = 2 ∨ m - i = 2 := by
+  have hpar : i % 2 = 0 ∨ (m - i) % 2 = 0 := by
+    rcases Nat.mod_two_eq_zero_or_one i with h | h
+    · exact Or.inl h
+    · right
+      have h1 : (m - i) % 2 = (m % 2 - i % 2) % 2 := by omega
+      omega
+  rcases hpar with h | h
+  · exact Or.inl (prime_even_eq_two i hip h)
+  · exact Or.inr (prime_even_eq_two (m - i) hmp h)
+
+/-- Odd targets above `n+2` have no prime-pair representation inside the square
+`[0,n]²`: an odd target forces one summand to be the even prime `2`, but `2 < m-n`. -/
+lemma goldbachConv_eq_zero_of_odd_of_gt (n m : ℕ) (hmodd : m % 2 = 1) (hmlt : n + 2 < m) :
+    goldbachConv n m = 0 := by
+  unfold goldbachConv
+  refine Finset.sum_eq_zero fun i hi => ?_
+  simp only [Finset.mem_filter, Finset.mem_range] at hi
+  by_cases hz : GW i * GW (m - i) = 0
+  · exact hz
+  · have hgi : GW i ≠ 0 := fun h => hz (by simp [h])
+    have hgm : GW (m - i) ≠ 0 := fun h => hz (by simp [h])
+    have hip := prime_of_GW_ne_zero hgi
+    have hmp := prime_of_GW_ne_zero hgm
+    rcases pair_contains_two_of_odd hmodd hip hmp with h | h
+    · omega
+    · omega
+
+/-- Odd targets admit at most the representations `(2, m-2)` and `(m-2, 2)`,
+so `G(m) ≤ 2·log 2·log n`. -/
+lemma goldbachConv_odd_le (n m : ℕ) (hn : 0 < n) (hmodd : m % 2 = 1) :
+    goldbachConv n m ≤ 2 * Real.log 2 * Real.log n := by
+  unfold goldbachConv
+  have hlogpos : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hterm : ∀ i ∈ (Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n),
+      GW i * GW (m - i) ≤ Real.log 2 * Real.log n := by
+    intro i hi
+    simp only [Finset.mem_filter, Finset.mem_range] at hi
+    by_cases hz : GW i * GW (m - i) = 0
+    · rw [hz]; positivity
+    · have hgi : GW i ≠ 0 := fun h => hz (by simp [h])
+      have hgm : GW (m - i) ≠ 0 := fun h => hz (by simp [h])
+      have hip := prime_of_GW_ne_zero hgi
+      have hmp := prime_of_GW_ne_zero hgm
+      rcases pair_contains_two_of_odd hmodd hip hmp with h | h
+      · have hie : GW i = Real.log 2 := by simp [GW, h, Nat.prime_two]
+        have hlm : GW (m - i) = Real.log ((m - i : ℕ) : ℝ) := by simp [GW, hmp]
+        have hpos : (0:ℝ) < ((m - i : ℕ) : ℝ) := by
+          exact_mod_cast (lt_of_le_of_lt (Nat.zero_le 1) hmp.one_lt)
+        have hil : ((m - i : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast hi.2.2
+        calc GW i * GW (m - i) = Real.log 2 * Real.log ((m - i : ℕ) : ℝ) := by rw [hie, hlm]
+          _ ≤ Real.log 2 * Real.log n :=
+            mul_le_mul_of_nonneg_left (Real.log_le_log hpos hil) hlogpos.le
+      · have hm2 : GW (m - i) = Real.log 2 := by simp [GW, h, Nat.prime_two]
+        have hli : GW i = Real.log ((i : ℕ) : ℝ) := by simp [GW, hip]
+        have hpos : (0:ℝ) < ((i : ℕ) : ℝ) := by
+          exact_mod_cast (lt_of_le_of_lt (Nat.zero_le 1) hip.one_lt)
+        have hil : ((i : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast (Nat.le_of_lt_succ hi.1)
+        calc GW i * GW (m - i) = Real.log ((i : ℕ) : ℝ) * Real.log 2 := by rw [hli, hm2]
+          _ ≤ Real.log n * Real.log 2 :=
+            mul_le_mul_of_nonneg_right (Real.log_le_log hpos hil) hlogpos.le
+          _ = Real.log 2 * Real.log n := mul_comm _ _
+  have hsplit : (∑ i ∈ (Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n),
+      GW i * GW (m - i)) ≤ (∑ i ∈ (Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n),
+      if i = 2 ∨ m - i = 2 then Real.log 2 * Real.log n else 0) := by
+    refine Finset.sum_le_sum fun i hi => ?_
+    by_cases hz : GW i * GW (m - i) = 0
+    · rw [hz]; positivity
+    · have hgi : GW i ≠ 0 := fun h => hz (by simp [h])
+      have hgm : GW (m - i) ≠ 0 := fun h => hz (by simp [h])
+      have hip := prime_of_GW_ne_zero hgi
+      have hmp := prime_of_GW_ne_zero hgm
+      rw [if_pos (pair_contains_two_of_odd hmodd hip hmp)]
+      exact hterm i hi
+  refine le_trans hsplit ?_
+  have hcard : ((Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n)).filter
+      (fun i => i = 2 ∨ m - i = 2) ⊆ {2, m - 2} := by
+    intro x hx
+    simp only [Finset.mem_filter, Finset.mem_range] at hx
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    rcases hx.2 with h | h
+    · omega
+    · omega
+  have hcount : (((Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n)).filter
+      (fun i => i = 2 ∨ m - i = 2)).card ≤ 2 := by
+    refine le_trans (Finset.card_le_card hcard) ?_
+    refine le_trans (Finset.card_insert_le 2 ({m - 2} : Finset ℕ)) ?_
+    simp
+  have hsum : (∑ i ∈ (Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n),
+      if i = 2 ∨ m - i = 2 then Real.log 2 * Real.log n else 0)
+      = ((((Finset.range (n + 1)).filter (fun i => i ≤ m ∧ m - i ≤ n)).filter
+          (fun i => i = 2 ∨ m - i = 2)).card : ℝ) * (Real.log 2 * Real.log n) := by
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+  rw [hsum, mul_assoc 2 (Real.log 2) (Real.log n)]
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcount) (by positivity)
+
+/-! ### Batch 2: the annulus-integral bound -/
+
+/-- The sinc-type factor is bounded by `2/(π|j|)` for `j ≠ 0`. -/
+private lemma abs_sincfac_le (j : ℤ) (hj : j ≠ 0) (A B : ℝ) :
+    |((Real.sin (2 * Real.pi * j * A) - Real.sin (2 * Real.pi * j * B))
+        / (Real.pi * j))| ≤ 2 / (Real.pi * |(j:ℝ)|) := by
+  rw [abs_div]
+  have h1 : |Real.sin (2 * Real.pi * j * A) - Real.sin (2 * Real.pi * j * B)| ≤ 2 := by
+    have hsa := Real.abs_sin_le_one (2 * Real.pi * j * A)
+    have hsb := Real.abs_sin_le_one (2 * Real.pi * j * B)
+    calc |Real.sin (2 * Real.pi * j * A) - Real.sin (2 * Real.pi * j * B)|
+        ≤ |Real.sin (2 * Real.pi * j * A)| + |Real.sin (2 * Real.pi * j * B)| :=
+          abs_sub _ _
+      _ ≤ 2 := by linarith
+  have h2 : |(Real.pi * (j:ℝ))| = Real.pi * |(j:ℝ)| := by
+    rw [abs_mul, abs_of_pos Real.pi_pos]
+  rw [h2]
+  exact div_le_div_of_nonneg_right h1 (le_of_lt (by positivity))
+
+/-- The Ramanujan sum is bounded by the divisor sum of its gcd. -/
+private lemma norm_csum_le (q k : ℕ) (hq : 0 < q) :
+    ‖csum q k‖ ≤ (∑ d ∈ Nat.divisors (Nat.gcd q k), (d : ℝ)) := by
+  rw [csum_eq_divisor_moebius q k hq]
+  refine le_trans (norm_sum_le _ _) ?_
+  refine Finset.sum_le_sum fun d hd => ?_
+  have hnm := norm_mul ((↑(ArithmeticFunction.moebius (q / d) : ℤ) : ℂ)) (((d : ℕ) : ℂ))
+  rw [hnm, Complex.norm_intCast, Complex.norm_natCast]
+  have hmu : |(ArithmeticFunction.moebius (q / d) : ℤ)| ≤ 1 :=
+    ArithmeticFunction.abs_moebius_le_one
+  have hmu0 : ((ArithmeticFunction.moebius (q / d) : ℤ) : ℝ) ≤ 1 := by
+    have h2 : ((ArithmeticFunction.moebius (q / d) : ℤ) : ℝ)
+        ≤ |((ArithmeticFunction.moebius (q / d) : ℤ) : ℝ)| := le_abs_self _
+    rw [← Int.cast_abs] at h2
+    exact le_trans h2 (by exact_mod_cast hmu)
+  have hmu1 : |((ArithmeticFunction.moebius (q / d) : ℤ) : ℝ)| ≤ 1 := by
+    rw [← Int.cast_abs]
+    exact_mod_cast hmu
+  calc |((ArithmeticFunction.moebius (q / d) : ℤ) : ℝ)| * ((d : ℕ) : ℝ)
+      ≤ 1 * ((d : ℕ) : ℝ) := mul_le_mul_of_nonneg_right hmu1 (by positivity)
+    _ = ((d : ℕ) : ℝ) := by simp
+
+/-- Double-counting: the divisor sums of `gcd(q,k)` over `q ≤ X` are at most `X²`. -/
+private lemma sum_norm_csum_le_sq (X k : ℕ) (hX : 0 < X) :
+    (∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Nat.divisors (Nat.gcd q k), (d : ℝ)) ≤ ((X * X : ℕ) : ℝ) := by
+  have hsub : ∀ q ∈ Finset.Icc 1 X,
+      (∑ d ∈ Nat.divisors (Nat.gcd q k), (d : ℝ)) ≤ (∑ d ∈ Nat.divisors q, (d : ℝ)) := by
+    intro q hq
+    refine Finset.sum_le_sum_of_subset_of_nonneg ?_ ?_
+    · intro d hd
+      rw [Nat.mem_divisors] at hd ⊢
+      exact ⟨Nat.dvd_trans hd.1 (Nat.gcd_dvd_left q k),
+        Nat.one_le_iff_ne_zero.mp (Finset.mem_Icc.mp hq).1⟩
+    · intro i _ _
+      positivity
+  have hσeq : ∀ q ∈ Finset.Icc 1 X,
+      (∑ d ∈ Nat.divisors q, (d : ℝ)) = ∑ d ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0 := by
+    intro q hq
+    obtain ⟨hq1, hq2⟩ := Finset.mem_Icc.mp hq
+    have hdivq : Nat.divisors q = (Finset.Icc 1 X).filter (fun d => d ∣ q) := by
+      ext d
+      rw [Nat.mem_divisors, Finset.mem_filter, Finset.mem_Icc]
+      constructor
+      · intro h
+        have hd1 : 0 < d := Nat.pos_of_dvd_of_pos h.1 (by omega)
+        have hdX : d ≤ X := Nat.le_trans (Nat.le_of_dvd (by omega) h.1) hq2
+        exact ⟨⟨Nat.one_le_iff_ne_zero.mpr (ne_of_gt hd1), hdX⟩, h.1⟩
+      · intro h
+        exact ⟨h.2, by omega⟩
+    rw [hdivq, ← Finset.sum_filter]
+  have h2 : (∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Nat.divisors q, (d : ℝ))
+      = ∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0 :=
+    Finset.sum_congr rfl fun q hq => hσeq q hq
+  have h3 : (∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0)
+      = ∑ d ∈ Finset.Icc 1 X, ∑ q ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0 :=
+    Finset.sum_comm
+  have hcardd : ∀ d ∈ Finset.Icc 1 X,
+      ((Finset.Icc 1 X).filter (fun q => d ∣ q)).card = X / d := by
+    intro d hd
+    have hic : (Finset.Icc 1 X).filter (fun q => d ∣ q)
+        = (Finset.Ioc 0 X).filter (fun q => d ∣ q) := by
+      refine Finset.ext fun q => ?_
+      simp only [Finset.mem_filter, Finset.mem_Icc, Finset.mem_Ioc]
+      omega
+    rw [hic, Nat.Ioc_filter_dvd_card_eq_div]
+  have h4 : ∀ d ∈ Finset.Icc 1 X,
+      (∑ q ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0) ≤ (X : ℝ) := by
+    intro d hd
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcardd d hd]
+    exact_mod_cast Nat.div_mul_le_self X d
+  have h5 : (∑ d ∈ Finset.Icc 1 X, (X : ℝ)) = ((X * X : ℕ) : ℝ) := by
+    rw [Finset.sum_const, nsmul_eq_mul, Nat.card_Icc]
+    have hXX : X + 1 - 1 = X := by omega
+    rw [hXX, Nat.cast_mul]
+  calc (∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Nat.divisors (Nat.gcd q k), (d : ℝ))
+      ≤ ∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Nat.divisors q, (d : ℝ) :=
+        Finset.sum_le_sum fun q hq => hsub q hq
+    _ = ∑ q ∈ Finset.Icc 1 X, ∑ d ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0 := h2
+    _ = ∑ d ∈ Finset.Icc 1 X, ∑ q ∈ Finset.Icc 1 X, if d ∣ q then (d : ℝ) else 0 := h3
+    _ ≤ ∑ d ∈ Finset.Icc 1 X, (X : ℝ) := Finset.sum_le_sum fun d hd => h4 d hd
+    _ = ((X * X : ℕ) : ℝ) := h5
+
+/-! ### Batch 3: the target annulus-integral bound -/
+
+set_option maxHeartbeats 1600000 in
+/-- The real part of the outer-target oscillatory integral is bounded by
+`2·Q₁²/(π|j|)` for `j ≠ 0`. -/
+lemma abs_annInt_re_target_le (n : ℕ) (hn : 2^63 ≤ n) (j : ℤ) (hj : j ≠ 0) :
+    |(annInt j (remainderRegion n \ innerRegion n)).re|
+      ≤ 2 * (Q1f n * Q1f n) / (Real.pi * |(j:ℝ)|) := by
+  have hper : ∀ q ∈ Finset.Icc (Qf n + 1) (Q1f n),
+      ‖csum q j.natAbs * ↑(if j = 0 then
+          2 * ((Hf n:ℝ) / ((q:ℝ) * (n:ℝ)) - (Qf n:ℝ) * (n:ℝ)^(1/6:ℝ) / ((q:ℝ) * (n:ℝ)))
+        else
+          (Real.sin (2 * Real.pi * j * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) -
+            Real.sin (2 * Real.pi * j * ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))))) /
+          (Real.pi * j))‖
+        ≤ (∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ))
+            * ((2:ℝ) / (Real.pi * |(j:ℝ)|)) := by
+    intro q hq
+    have hq1 : Qf n + 1 ≤ q := (Finset.mem_Icc.mp hq).1
+    rw [norm_mul, Complex.norm_real, if_neg hj]
+    exact mul_le_mul (norm_csum_le q j.natAbs (by omega)) (abs_sincfac_le j hj _ _)
+      (by positivity) (by positivity)
+  rw [annInt_outerPhi n hn j]
+  refine le_trans (Complex.abs_re_le_norm _) ?_
+  refine le_trans (norm_sum_le _ _) ?_
+  refine le_trans (Finset.sum_le_sum fun q hq => hper q hq) ?_
+  have hQ1pos : 0 < Q1f n := lt_trans (by norm_num : (0:ℕ) < 4) (four_lt_Q1f n hn)
+  have hc : (0:ℝ) ≤ 2 / (Real.pi * |(j:ℝ)|) := by positivity
+  have hsub : Finset.Icc (Qf n + 1) (Q1f n) ⊆ Finset.Icc 1 (Q1f n) :=
+    Finset.Icc_subset_Icc (Nat.succ_le_succ (Nat.zero_le _)) (le_refl _)
+  have hsub' : (∑ q ∈ Finset.Icc (Qf n + 1) (Q1f n),
+      ∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ))
+      ≤ (∑ q ∈ Finset.Icc 1 (Q1f n), ∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ)) :=
+    Finset.sum_le_sum_of_subset_of_nonneg hsub (fun i _ _ => by positivity)
+  have hsq := sum_norm_csum_le_sq (Q1f n) j.natAbs hQ1pos
+  have hkey : (∑ q ∈ Finset.Icc (Qf n + 1) (Q1f n),
+        (∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ)) * (2 / (Real.pi * |(j:ℝ)|)))
+      ≤ ((Q1f n * Q1f n : ℕ) : ℝ) * (2 / (Real.pi * |(j:ℝ)|)) := by
+    calc (∑ q ∈ Finset.Icc (Qf n + 1) (Q1f n),
+          (∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ)) * (2 / (Real.pi * |(j:ℝ)|)))
+        = (∑ q ∈ Finset.Icc (Qf n + 1) (Q1f n),
+            ∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ)) * (2 / (Real.pi * |(j:ℝ)|)) :=
+          (Finset.sum_mul _ _ _).symm
+      _ ≤ (∑ q ∈ Finset.Icc 1 (Q1f n),
+            ∑ d ∈ Nat.divisors (Nat.gcd q j.natAbs), (d : ℝ)) * (2 / (Real.pi * |(j:ℝ)|)) :=
+          mul_le_mul_of_nonneg_right hsub' hc
+      _ ≤ ((Q1f n * Q1f n : ℕ) : ℝ) * (2 / (Real.pi * |(j:ℝ)|)) :=
+          mul_le_mul_of_nonneg_right hsq hc
+  refine le_trans hkey ?_
+  have halg : (2:ℝ) * ((Q1f n:ℝ) * (Q1f n:ℝ)) / (Real.pi * |(j:ℝ)|)
+      = ((Q1f n * Q1f n : ℕ) : ℝ) * (2 / (Real.pi * |(j:ℝ)|)) := by
+    rw [Nat.cast_mul]; ring
+  rw [halg]
+
+end OddElim
+
+
 /-! ### The remaining core: the deep signed bound
 
 The assembly above reduces the frozen floor to the single signed statement below:
