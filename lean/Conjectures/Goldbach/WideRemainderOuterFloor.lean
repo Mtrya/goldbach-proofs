@@ -5553,6 +5553,434 @@ lemma abs_annInt_re_target_le (n : ℕ) (hn : 2^63 ≤ n) (j : ℤ) (hj : j ≠ 
     rw [Nat.cast_mul]; ring
   rw [halg]
 
+
+/-! ### Batch 4: dyadic harmonic bound -/
+
+/-- Dyadic-block bound on the harmonic sum: `∑_{j=1}^{n} 1/j ≤ log₂ n + 1`. -/
+private lemma harmonic_le_dyadic (k : ℕ) : ∀ n : ℕ, n < 2 ^ (k + 1) →
+    (∑ j ∈ Finset.Icc (1:ℕ) n, (1:ℝ) / j) ≤ (k : ℝ) + 1 := by
+  induction k with
+  | zero =>
+    intro n hn
+    rcases n with _ | _ | m
+    · simp
+    · simp only [Finset.Icc_self, Finset.sum_singleton, one_div_one]
+      norm_num
+    · omega
+  | succ k ih =>
+    intro n hn
+    have hpos : (0:ℝ) < ((2 ^ (k + 1) : ℕ) : ℝ) := by positivity
+    have hpow1 : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
+    rcases Nat.lt_or_ge n (2 ^ (k + 1)) with h | h
+    · refine le_trans (ih n h) (by norm_num)
+    · have h2n : 2 ^ (k + 2) = 2 * 2 ^ (k + 1) := by rw [pow_succ']
+      have hunion : Finset.Icc (1:ℕ) n
+          = Finset.Icc (1:ℕ) (2 ^ (k + 1) - 1) ∪ Finset.Icc (2 ^ (k + 1) : ℕ) n := by
+        refine Finset.ext fun j => ?_
+        rw [Finset.mem_Icc, Finset.mem_union, Finset.mem_Icc, Finset.mem_Icc]
+        omega
+      have hdisj : Disjoint (Finset.Icc (1:ℕ) (2 ^ (k + 1) - 1))
+          (Finset.Icc (2 ^ (k + 1) : ℕ) n) :=
+        Finset.disjoint_left.mpr fun j h1 h2 => by
+          rw [Finset.mem_Icc] at h1 h2
+          omega
+      have h1 : (∑ j ∈ Finset.Icc (1:ℕ) (2 ^ (k + 1) - 1), (1:ℝ) / j) ≤ ((k + 1 : ℕ) : ℝ) := by
+        refine le_trans (ih (2 ^ (k + 1) - 1) (by have := Nat.two_pow_pos (k + 1); omega)) ?_
+        rw [Nat.cast_succ]
+      have h2 : (∑ j ∈ Finset.Icc (2 ^ (k + 1) : ℕ) n, (1:ℝ) / j) ≤ 1 := by
+        have hstep : ∀ j ∈ Finset.Icc (2 ^ (k + 1) : ℕ) n,
+            (1:ℝ) / j ≤ 1 / ((2 ^ (k + 1) : ℕ) : ℝ) := by
+          intro j hj
+          exact one_div_le_one_div_of_le (by positivity)
+            (by exact_mod_cast (Finset.mem_Icc.mp hj).1)
+        refine le_trans (Finset.sum_le_sum hstep) ?_
+        rw [Finset.sum_const, nsmul_eq_mul, Nat.card_Icc, mul_one_div, div_le_one hpos]
+        have hc : ((n + 1 - 2 ^ (k + 1) : ℕ) : ℝ) ≤ ((2 ^ (k + 1) : ℕ) : ℝ) := by
+          have h7 : n + 1 ≤ 2 ^ (k + 2) := by omega
+          rw [h2n] at h7
+          have h8 : n + 1 - 2 ^ (k + 1) ≤ 2 ^ (k + 1) := by omega
+          exact_mod_cast h8
+        exact hc
+      rw [hunion, Finset.sum_union hdisj]
+      linarith
+
+/-! ### Batch 4b: `(log₂ n)² ≤ n^{1/4}` for `n ≥ 2^48` -/
+
+/-- Dyadic-step squares stay below the corresponding power of two: `(52+4j)² ≤ 2^{12+j}`. -/
+private lemma sq_le_two_pow_quarter (j : ℕ) :
+    ((52 + 4 * j : ℕ) : ℝ) ^ 2 ≤ ((2 ^ (12 + j) : ℕ) : ℝ) := by
+  induction j with
+  | zero => norm_num
+  | succ j ih =>
+    have hpown : 2 ^ (13 + j) = 2 * 2 ^ (12 + j) := by
+      have h1 : 13 + j = (12 + j) + 1 := by omega
+      rw [h1, pow_succ']
+    have hpow : ((2 ^ (13 + j) : ℕ) : ℝ) = 2 * ((2 ^ (12 + j) : ℕ) : ℝ) := by
+      rw [hpown, Nat.cast_mul]
+      push_cast <;> ring
+    have hxfour : ((52 + 4 * (j + 1) : ℕ) : ℝ) = ((52 + 4 * j : ℕ) : ℝ) + 4 := by
+      push_cast <;> ring
+    have hx : (52:ℝ) ≤ ((52 + 4 * j : ℕ) : ℝ) := by
+      have h2 : ((52 + 4 * j : ℕ) : ℝ) = 52 + ((4 * j : ℕ) : ℝ) := by push_cast <;> ring
+      rw [h2]
+      have h3 : (0:ℝ) ≤ ((4 * j : ℕ) : ℝ) := Nat.cast_nonneg (4 * j)
+      linarith
+    have hprod : 0 ≤ (((52 + 4 * j : ℕ) : ℝ) - 52) * ((52 + 4 * j : ℕ) : ℝ) := by
+      apply mul_nonneg <;> linarith
+    have hx8 : 8 * ((52 + 4 * j : ℕ) : ℝ) + 16 ≤ ((52 + 4 * j : ℕ) : ℝ) ^ 2 := by
+      nlinarith [hprod]
+    have hexp : (((52 + 4 * j : ℕ) : ℝ) + 4) ^ 2
+        = ((52 + 4 * j : ℕ) : ℝ) ^ 2 + 8 * ((52 + 4 * j : ℕ) : ℝ) + 16 := by ring
+    have hpow2 : ((2 ^ (12 + (j + 1)) : ℕ) : ℝ) = ((2 ^ (13 + j) : ℕ) : ℝ) := by
+      have h13 : 12 + (j + 1) = 13 + j := by omega
+      rw [h13]
+    rw [hxfour, hexp, hpow2]
+    calc ((52 + 4 * j : ℕ) : ℝ) ^ 2 + 8 * ((52 + 4 * j : ℕ) : ℝ) + 16
+        ≤ ((52 + 4 * j : ℕ) : ℝ) ^ 2 + ((52 + 4 * j : ℕ) : ℝ) ^ 2 := by linarith
+      _ = 2 * ((52 + 4 * j : ℕ) : ℝ) ^ 2 := by ring
+      _ ≤ 2 * ((2 ^ (12 + j) : ℕ) : ℝ) := mul_le_mul_of_nonneg_left ih (by positivity)
+      _ = ((2 ^ (13 + j) : ℕ) : ℝ) := hpow.symm
+
+/-- For `n ≥ 2^48`, `(log₂ n)² ≤ n^{1/4}`. -/
+private lemma log_sq_le_rpow_quarter (n : ℕ) (hn : 2 ^ 48 ≤ n) :
+    ((Nat.log 2 n : ℕ) : ℝ) ^ 2 ≤ (n : ℝ) ^ ((1:ℝ) / 4) := by
+  have hn0 : n ≠ 0 := by
+    intro h
+    rw [h] at hn
+    norm_num at hn
+  have h2L : 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 hn0
+  have h48 : 48 ≤ Nat.log 2 n := by
+    have h1 : Nat.log 2 (2 ^ 48) ≤ Nat.log 2 n := Nat.log_mono_right hn
+    rw [Nat.log_pow (by norm_num : 1 < 2) 48] at h1
+    exact h1
+  have hdm := Nat.div_add_mod (Nat.log 2 n) 4
+  have hmod := Nat.mod_lt (Nat.log 2 n) (by norm_num : (0:ℕ) < 4)
+  have hL4 : 12 ≤ Nat.log 2 n / 4 := by omega
+  set j := Nat.log 2 n / 4 - 12 with hjdef
+  have hA : 48 + 4 * j ≤ Nat.log 2 n := by omega
+  have hB : Nat.log 2 n ≤ 51 + 4 * j := by omega
+  have h52 : ((Nat.log 2 n : ℕ) : ℝ) ≤ ((52 + 4 * j : ℕ) : ℝ) := by
+    have h52n : Nat.log 2 n ≤ 52 + 4 * j := by omega
+    exact_mod_cast h52n
+  have hLpos : (0:ℝ) ≤ ((Nat.log 2 n : ℕ) : ℝ) := by positivity
+  have hstep1 : ((Nat.log 2 n : ℕ) : ℝ) ^ 2 ≤ ((52 + 4 * j : ℕ) : ℝ) ^ 2 := by
+    rw [pow_two, pow_two]
+    exact mul_le_mul h52 h52 (by positivity) (by positivity)
+  have hstep2 : ((52 + 4 * j : ℕ) : ℝ) ^ 2 ≤ ((2 ^ (12 + j) : ℕ) : ℝ) := sq_le_two_pow_quarter j
+  have hstep3 : ((2 ^ (12 + j) : ℕ) : ℝ) ≤ (2:ℝ) ^ (((12 + j : ℕ) : ℝ)) := by
+    rw [Real.rpow_natCast]
+    exact_mod_cast le_rfl
+  have hj : ((12 + j : ℕ) : ℝ) ≤ ((Nat.log 2 n : ℕ) : ℝ) / 4 := by
+    rw [le_div_iff₀ (by norm_num : (0:ℝ) < 4)]
+    have hcast : ((48 + 4 * j : ℕ) : ℝ) = ((12 + j : ℕ) : ℝ) * 4 := by push_cast <;> ring
+    rw [← hcast]
+    exact_mod_cast hA
+  have hstep4 : (2:ℝ) ^ (((12 + j : ℕ) : ℝ)) ≤ (2:ℝ) ^ (((Nat.log 2 n : ℕ) : ℝ) / 4) := by
+    rw [Real.rpow_le_rpow_left_iff (by norm_num : (1:ℝ) < 2)]
+    exact hj
+  have hconv : (2:ℝ) ^ (((Nat.log 2 n : ℕ) : ℝ) / 4)
+      = (((2 ^ Nat.log 2 n : ℕ) : ℝ)) ^ ((1:ℝ) / 4) := by
+    have h1 : (((2 ^ Nat.log 2 n : ℕ) : ℝ)) = (2:ℝ) ^ ((Nat.log 2 n : ℕ) : ℝ) := by
+      rw [Real.rpow_natCast]
+      push_cast <;> ring
+    rw [h1, ← Real.rpow_mul (by norm_num : (0:ℝ) ≤ 2) ((Nat.log 2 n : ℕ):ℝ) ((1:ℝ)/4),
+      mul_one_div]
+  have hstep5 : (((2 ^ Nat.log 2 n : ℕ) : ℝ)) ^ ((1:ℝ) / 4) ≤ ((n : ℕ) : ℝ) ^ ((1:ℝ) / 4) := by
+    have hle : ((2 ^ Nat.log 2 n : ℕ) : ℝ) ≤ ((n : ℕ) : ℝ) := by exact_mod_cast h2L
+    exact Real.rpow_le_rpow (by positivity) hle (by norm_num)
+  calc ((Nat.log 2 n : ℕ) : ℝ) ^ 2 ≤ ((52 + 4 * j : ℕ) : ℝ) ^ 2 := hstep1
+    _ ≤ ((2 ^ (12 + j) : ℕ) : ℝ) := hstep2
+    _ ≤ (2:ℝ) ^ (((12 + j : ℕ) : ℝ)) := hstep3
+    _ ≤ (2:ℝ) ^ (((Nat.log 2 n : ℕ) : ℝ) / 4) := hstep4
+    _ = (((2 ^ Nat.log 2 n : ℕ) : ℝ)) ^ ((1:ℝ) / 4) := hconv
+    _ ≤ ((n : ℕ) : ℝ) ^ ((1:ℝ) / 4) := hstep5
+
+/-! ### Batch 4c: the odd-part lower bound -/
+
+/-- The representation count is nonnegative. -/
+lemma goldbachConv_nonneg (n m : ℕ) : 0 ≤ goldbachConv n m := by
+  unfold goldbachConv
+  exact Finset.sum_nonneg fun i _ => mul_nonneg (GW_nonneg i) (GW_nonneg (m - i))
+
+/-- Reindexing: the sum of `1/|n-m|` over odd `m ∈ [0,2n]` is at most twice the
+harmonic sum: each odd distance `j ≤ n` is realized by at most two targets. -/
+private lemma odd_inv_sum_le_harmonic (n : ℕ) (hn : 0 < n) (heven : Even n) :
+    (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+        1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|)
+      ≤ 2 * (∑ j ∈ Finset.Icc 1 n, 1 / ((j:ℝ))) := by
+  classical
+  have hnmod2 : n % 2 = 0 := by obtain ⟨k, hk⟩ := heven; omega
+  have hMmem : ∀ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      m ≤ 2 * n ∧ m % 2 = 1 := by
+    intro m hm
+    simp only [Finset.mem_filter, Finset.mem_range] at hm
+    exact ⟨by omega, hm.2⟩
+  have hne : ∀ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1), m ≠ n := by
+    intro m hm
+    have h2 := (hMmem m hm).2
+    omega
+  have hdm : ∀ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      1 ≤ Int.natAbs ((n:ℤ) - (m:ℤ)) ∧ Int.natAbs ((n:ℤ) - (m:ℤ)) ≤ n := by
+    intro m hm
+    have hm2 := hne m hm
+    have hle := (hMmem m hm).1
+    rcases Nat.le_total m n with h | h
+    · rw [Int.natAbs_natCast_sub_natCast_of_ge h]
+      constructor <;> omega
+    · rw [Int.natAbs_natCast_sub_natCast_of_le h]
+      constructor <;> omega
+  have hrd : ∀ m : ℕ,
+      |(((n:ℤ) - (m:ℤ)) : ℝ)| = ((Int.natAbs ((n:ℤ) - (m:ℤ)) : ℕ) : ℝ) := by
+    intro m
+    rcases Nat.le_total m n with h | h
+    · push_cast
+      have hnn : (0:ℝ) ≤ (n:ℝ) - (m:ℝ) := by linarith [Nat.cast_le (α := ℝ).mpr h]
+      rw [Int.natAbs_natCast_sub_natCast_of_ge h, Nat.cast_sub (R := ℝ) h,
+        abs_of_nonneg hnn]
+    · push_cast
+      have hnn : ((n:ℝ) - (m:ℝ)) ≤ 0 := by linarith [Nat.cast_le (α := ℝ).mpr h]
+      rw [Int.natAbs_natCast_sub_natCast_of_le h, Nat.cast_sub (R := ℝ) h,
+        abs_of_nonpos hnn]
+      ring
+  have hexpand : ∀ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|
+        = ∑ j ∈ Finset.Icc 1 n, (if Int.natAbs ((n:ℤ) - (m:ℤ)) = j then 1 / ((j:ℝ)) else 0) := by
+    intro m hm
+    rw [Finset.sum_ite_eq, if_pos (Finset.mem_Icc.mpr (hdm m hm)), hrd m]
+  have hcard : ∀ j ∈ Finset.Icc 1 n,
+      (((Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1)).filter
+        (fun (m : ℕ) => Int.natAbs ((n:ℤ) - (m:ℤ)) = j)).card ≤ 2 := by
+    intro j hj
+    have hsub : ((Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1)).filter
+        (fun (m : ℕ) => Int.natAbs ((n:ℤ) - (m:ℤ)) = j)
+        ⊆ insert (n - j) ({n + j} : Finset ℕ) := by
+      intro m hm
+      simp only [Finset.mem_filter, Finset.mem_range] at hm
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      rcases Nat.le_total m n with h | h
+      · rw [Int.natAbs_natCast_sub_natCast_of_ge h] at hm
+        left
+        omega
+      · rw [Int.natAbs_natCast_sub_natCast_of_le h] at hm
+        right
+        omega
+    exact le_trans (Finset.card_le_card hsub) (le_trans (Finset.card_insert_le _ _) (by simp))
+  calc (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+          1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|)
+      = ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+          ∑ j ∈ Finset.Icc 1 n, (if Int.natAbs ((n:ℤ) - (m:ℤ)) = j then 1 / ((j:ℝ)) else 0) :=
+        Finset.sum_congr rfl (fun m hm => hexpand m hm)
+    _ = ∑ j ∈ Finset.Icc 1 n,
+          ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+            (if Int.natAbs ((n:ℤ) - (m:ℤ)) = j then 1 / ((j:ℝ)) else 0) := Finset.sum_comm
+    _ ≤ ∑ j ∈ Finset.Icc 1 n, 2 * (1 / ((j:ℝ))) := by
+        refine Finset.sum_le_sum fun j hj => ?_
+        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+        exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hcard j hj)) (by positivity)
+    _ = 2 * (∑ j ∈ Finset.Icc 1 n, 1 / ((j:ℝ))) := by rw [Finset.mul_sum]
+
+/-- The odd-`m` part of the off-diagonal sum dominates `-(32·log 2/π)·n^{11/12}`. -/
+lemma odd_part_neg_bound (n : ℕ) (hn : 2 ^ 63 ≤ n) (heven : Even n) :
+    -(32 * Real.log 2 / Real.pi) * (n:ℝ) ^ (11 / 12 : ℝ)
+      ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+        goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  classical
+  have hn0 : 0 < n := by have := Nat.two_pow_pos 63; omega
+  have hnne : n ≠ 0 := fun h => by rw [h] at hn; norm_num at hn
+  have hnmod2 : n % 2 = 0 := by obtain ⟨k, hk⟩ := heven; omega
+  set k := Nat.log 2 n with hkdef
+  have hk1 : 1 ≤ k := by
+    have h := Nat.log_mono_right (b := 2) (n := 2) (m := n)
+      (le_trans (by norm_num : (2:ℕ) ≤ 2 ^ 63) hn)
+    rw [show Nat.log 2 2 = 1 from by decide] at h
+    exact h
+  have hlog2pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hlognn : 0 ≤ Real.log n :=
+    Real.log_nonneg (by exact_mod_cast (le_trans (by norm_num : (1:ℕ) ≤ 2 ^ 63) hn))
+  -- harmonic bound on ∑ 1/j
+  have hhar : (∑ j ∈ Finset.Icc 1 n, 1 / ((j:ℝ))) ≤ ((k:ℝ) + 1) :=
+    harmonic_le_dyadic k n (by rw [← Nat.succ_eq_add_one]; exact Nat.lt_pow_succ_log_self (by norm_num) n)
+  have hS : (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|) ≤ 2 * ((k:ℝ) + 1) :=
+    le_trans (odd_inv_sum_le_harmonic n hn0 heven) (mul_le_mul_of_nonneg_left hhar (by norm_num))
+  -- pointwise bound on each odd summand
+  have hpoint : ∀ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re
+        ≥ -((2 * Real.log 2 * Real.log n) *
+              (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / (Real.pi * |(((n:ℤ) - (m:ℤ)) : ℝ)|))) := by
+    intro m hm
+    have hm1 : m % 2 = 1 := (Finset.mem_filter.mp hm).2
+    have hne : m ≠ n := by omega
+    have hj : ((m:ℤ) - (n:ℤ)) ≠ 0 := by omega
+    have hG : goldbachConv n m ≤ 2 * Real.log 2 * Real.log n := goldbachConv_odd_le n m hn0 hm1
+    have habs := abs_annInt_re_target_le n hn ((m:ℤ) - (n:ℤ)) hj
+    rw [Int.cast_sub, abs_sub_comm (((m:ℤ):ℝ)) (((n:ℤ):ℝ))] at habs
+    have hGnn : 0 ≤ goldbachConv n m := goldbachConv_nonneg n m
+    have hre1 : -|(annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re|
+        ≤ (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re :=
+      (abs_le.mp (le_refl _)).1
+    have hkey : goldbachConv n m * |(annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re|
+        ≤ (2 * Real.log 2 * Real.log n) *
+          (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / (Real.pi * |(((n:ℤ) - (m:ℤ)) : ℝ)|)) := by
+      refine mul_le_mul hG ?_ (abs_nonneg _) (mul_nonneg (by linarith) hlognn)
+      exact habs
+    calc goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re
+        ≥ goldbachConv n m * (-|(annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re|) :=
+          mul_le_mul_of_nonneg_left hre1 hGnn
+      _ = -(goldbachConv n m * |(annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re|) := by
+          ring
+      _ ≥ -((2 * Real.log 2 * Real.log n) *
+              (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / (Real.pi * |(((n:ℤ) - (m:ℤ)) : ℝ)|))) :=
+          neg_le_neg_iff.mpr hkey
+  -- sum the pointwise bounds
+  have hQ1nn : 0 ≤ (Q1f n : ℝ) := by positivity
+  have hnR : 0 ≤ (n:ℝ) := by positivity
+  have hnR0 : (0:ℝ) < (n:ℝ) := by exact_mod_cast hn0
+  have hApos : 0 ≤ (2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / Real.pi) :=
+    mul_nonneg (mul_nonneg (by linarith) hlognn)
+      (div_nonneg (mul_nonneg (by norm_num) (mul_nonneg hQ1nn hQ1nn)) Real.pi_pos.le)
+  have hsum : (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re)
+      ≥ -((2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / Real.pi) *
+          (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+            1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|)) := by
+    refine le_trans ?_ (Finset.sum_le_sum (fun m hm => hpoint m hm))
+    rw [Finset.sum_neg_distrib, neg_le_neg_iff, Finset.mul_sum]
+    exact Finset.sum_le_sum (fun m _ => le_of_eq (by ring))
+  have hmid : -((2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / Real.pi) *
+        (2 * ((k:ℝ) + 1)))
+      ≤ -((2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)) / Real.pi) *
+          (∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+            1 / |(((n:ℤ) - (m:ℤ)) : ℝ)|)) := by
+    rw [neg_le_neg_iff]
+    exact mul_le_mul_of_nonneg_left hS hApos
+  refine le_trans ?_ (le_trans hmid hsum)
+  · -- numeric chain: (2ln2·ln n)·(2Q₁²)·2(k+1)/π ≤ (32ln2/π)·n^{11/12}
+    have hln2le : Real.log 2 ≤ 1 := by
+      have h := Real.log_lt_log (by norm_num : (0:ℝ) < 2) Real.exp_one_gt_two
+      rw [Real.log_exp 1] at h
+      exact le_of_lt h
+    have hlt : n < 2 ^ (k + 1) := by
+      rw [← Nat.succ_eq_add_one]
+      exact Nat.lt_pow_succ_log_self (by norm_num) n
+    have hlnn : Real.log n ≤ ((k:ℝ) + 1) := by
+      have hltR : (n:ℝ) < (2:ℝ) ^ (k + 1) := by exact_mod_cast hlt
+      have h2 : Real.log ((2:ℝ) ^ (k + 1)) = ((k:ℝ) + 1) * Real.log 2 := by
+        rw [Real.log_pow]; push_cast; ring
+      have h4 : ((k:ℝ) + 1) * Real.log 2 ≤ ((k:ℝ) + 1) := by
+        linarith [mul_le_mul_of_nonneg_left hln2le (by positivity : (0:ℝ) ≤ (k:ℝ) + 1)]
+      have hloglt : Real.log ↑n < Real.log ((2:ℝ) ^ (k + 1)) := Real.log_lt_log hnR0 hltR
+      rw [h2] at hloglt
+      linarith
+    have hkR : (1:ℝ) ≤ (k:ℝ) := by exact_mod_cast hk1
+    have hkk : ((k:ℝ) + 1) ≤ 2 * (k:ℝ) := by linarith
+    have hbd : Real.log n * ((k:ℝ) + 1) ≤ 4 * (k:ℝ) ^ 2 := by
+      have h1 : Real.log n * ((k:ℝ) + 1) ≤ ((k:ℝ) + 1) * ((k:ℝ) + 1) :=
+        mul_le_mul_of_nonneg_right hlnn (by positivity)
+      calc Real.log n * ((k:ℝ) + 1) ≤ ((k:ℝ) + 1) * ((k:ℝ) + 1) := h1
+        _ ≤ (2 * (k:ℝ)) * (2 * (k:ℝ)) := mul_le_mul hkk hkk (by positivity) (by positivity)
+        _ = 4 * (k:ℝ) ^ 2 := by ring
+    have hk48 : 2 ^ 48 ≤ n := le_trans (by norm_num : (2:ℕ) ^ 48 ≤ 2 ^ 63) hn
+    have hk2 : ((k:ℝ) ^ 2) ≤ (n:ℝ) ^ ((1:ℝ) / 4) := log_sq_le_rpow_quarter n hk48
+    have hQ1le : (Q1f n : ℝ) ≤ (n:ℝ) ^ ((1:ℝ) / 3) := Nat.floor_le (by positivity)
+    have hQ12 : ((Q1f n : ℝ) * (Q1f n : ℝ)) ≤ (n:ℝ) ^ ((2:ℝ) / 3) := by
+      have h1 : ((Q1f n : ℝ) * (Q1f n : ℝ)) ≤ ((n:ℝ) ^ ((1:ℝ) / 3)) * ((n:ℝ) ^ ((1:ℝ) / 3)) :=
+        mul_le_mul hQ1le hQ1le (by positivity) (by positivity)
+      refine le_trans h1 ?_
+      rw [← Real.rpow_add hnR0, show (1:ℝ) / 3 + 1 / 3 = 2 / 3 from by norm_num]
+    have hlim : (n:ℝ) ^ ((1:ℝ) / 4) * (n:ℝ) ^ ((2:ℝ) / 3) = (n:ℝ) ^ (11 / 12 : ℝ) := by
+      rw [← Real.rpow_add hnR0, show (1:ℝ) / 4 + 2 / 3 = 11 / 12 from by norm_num]
+    have hmain : (2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) * (2 * ((k:ℝ) + 1))
+        ≤ 32 * Real.log 2 * (n:ℝ) ^ (11 / 12 : ℝ) := by
+      have hE : (2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) * (2 * ((k:ℝ) + 1))
+          = 8 * Real.log 2 * (Real.log n * ((k:ℝ) + 1)) * ((Q1f n : ℝ) * (Q1f n : ℝ)) := by ring
+      have h82nn : 0 ≤ 8 * Real.log 2 := mul_nonneg (by norm_num) hlog2pos.le
+      have h842 : 8 * Real.log 2 * (4 * (k:ℝ) ^ 2) * ((Q1f n : ℝ) * (Q1f n : ℝ))
+          = 32 * Real.log 2 * ((k:ℝ) ^ 2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) := by ring
+      have h32ln : 0 ≤ 32 * Real.log 2 := mul_nonneg (by norm_num) hlog2pos.le
+      have hn14 : 0 ≤ (n:ℝ) ^ ((1:ℝ) / 4) := Real.rpow_nonneg hnR _
+      calc (2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) * (2 * ((k:ℝ) + 1))
+          = 8 * Real.log 2 * (Real.log n * ((k:ℝ) + 1)) * ((Q1f n : ℝ) * (Q1f n : ℝ)) := hE
+        _ ≤ 8 * Real.log 2 * (4 * (k:ℝ) ^ 2) * ((Q1f n : ℝ) * (Q1f n : ℝ)) :=
+            mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hbd h82nn)
+              (mul_nonneg hQ1nn hQ1nn)
+        _ = 32 * Real.log 2 * ((k:ℝ) ^ 2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) := h842
+        _ ≤ 32 * Real.log 2 * ((n:ℝ) ^ ((1:ℝ) / 4) * (n:ℝ) ^ ((2:ℝ) / 3)) :=
+            mul_le_mul_of_nonneg_left (mul_le_mul hk2 hQ12 (mul_nonneg hQ1nn hQ1nn) hn14) h32ln
+        _ = 32 * Real.log 2 * (n:ℝ) ^ (11 / 12 : ℝ) := by rw [hlim]
+    have hstep3 : ((2 * Real.log 2 * Real.log n) * ((2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) / Real.pi))
+        * (2 * ((k:ℝ) + 1)) ≤ (32 * Real.log 2 / Real.pi) * (n:ℝ) ^ (11 / 12 : ℝ) := by
+      have hπpos : 0 < Real.pi := Real.pi_pos
+      have hform : ((2 * Real.log 2 * Real.log n) * ((2 * ((Q1f n : ℝ) * (Q1f n : ℝ))) / Real.pi))
+          * (2 * ((k:ℝ) + 1))
+          = ((2 * Real.log 2 * Real.log n) * (2 * ((Q1f n : ℝ) * (Q1f n : ℝ)))
+            * (2 * ((k:ℝ) + 1))) / Real.pi := by ring
+      rw [hform]
+      exact le_trans (div_le_div_of_nonneg_right hmain hπpos.le) (le_of_eq (by ring))
+    rw [neg_mul]
+    exact neg_le_neg_iff.mpr hstep3
+
+/-- **Absorption.** For even `n` above the threshold `2^(60+12·⌈1/e⌉)`, the odd-`m`
+part of the off-diagonal sum is bounded below by `-(e/3)·n`. -/
+lemma odd_part_bound (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n) :
+    -(e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  classical
+  set c := Nat.ceil (1 / e) with hcdef
+  have hc1 : 1 ≤ c := Nat.one_le_ceil_iff.mpr (div_pos (by norm_num) he)
+  have h63 : 2 ^ 63 ≤ n :=
+    le_trans (Nat.pow_le_pow_right (by norm_num : (0:ℕ) < 2)
+      (show 63 ≤ 60 + 12 * c from by omega)) hbig
+  have hn0 : 0 < n := by have := Nat.two_pow_pos 63; omega
+  have hnR0 : (0:ℝ) < (n:ℝ) := by exact_mod_cast hn0
+  have hneg := odd_part_neg_bound n h63 heven
+  have hln2lt : Real.log 2 < 1 := by
+    have h := Real.log_lt_log (by norm_num : (0:ℝ) < 2) Real.exp_one_gt_two
+    rw [Real.log_exp 1] at h
+    exact h
+  have hceil : (1:ℝ) / e ≤ (c:ℝ) := Nat.le_ceil _
+  have h2c : c ≤ 2 ^ c := Nat.le_of_lt (Nat.lt_pow_self (by norm_num : (1:ℕ) < 2))
+  have hE2 : (1:ℝ) ≤ e * (2:ℝ) ^ ((c:ℝ)) := by
+    have hcast : ((2 ^ c : ℕ) : ℝ) = (2:ℝ) ^ ((c:ℝ)) := by
+      rw [Nat.cast_pow, show ((2:ℕ):ℝ) = 2 from by norm_num, ← Real.rpow_natCast]
+    have hec : (1:ℝ) ≤ e * (c:ℝ) := by
+      have h1 : (1:ℝ) / e * e ≤ (c:ℝ) * e := mul_le_mul_of_nonneg_right hceil he.le
+      rwa [one_div_mul_cancel (ne_of_gt he), mul_comm (c:ℝ) e] at h1
+    calc (1:ℝ) ≤ e * (c:ℝ) := hec
+      _ ≤ e * ((2 ^ c : ℕ) : ℝ) := mul_le_mul_of_nonneg_left (by exact_mod_cast h2c) he.le
+      _ = e * (2:ℝ) ^ ((c:ℝ)) := by rw [hcast]
+  have hroot : ((2 ^ (60 + 12 * c) : ℕ) : ℝ) ^ ((1:ℝ)/12) ≤ (n:ℝ) ^ ((1:ℝ)/12) :=
+    Real.rpow_le_rpow (by positivity) (by exact_mod_cast hbig) (by positivity)
+  have hrootid : ((2 ^ (60 + 12 * c) : ℕ) : ℝ) ^ ((1:ℝ)/12) = (2:ℝ) ^ ((5:ℝ) + (c:ℝ)) := by
+    have hexp : (((60 + 12 * c : ℕ) : ℝ) * ((1:ℝ)/12)) = (5:ℝ) + (c:ℝ) := by push_cast; ring
+    rw [Nat.cast_pow, show ((2:ℕ):ℝ) = 2 from by norm_num,
+      ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0:ℝ) ≤ 2), hexp]
+  have hkey : (32 * Real.log 2 / Real.pi) ≤ (e / 3) * ((n:ℝ) ^ ((1:ℝ)/12)) := by
+    have hpi : (32:ℝ) * Real.log 2 / Real.pi ≤ 32 / 3 := by
+      refine le_trans (show (32:ℝ) * Real.log 2 / Real.pi ≤ 32 / Real.pi from
+        div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le) ?_
+      exact div_le_div_of_nonneg_left (by norm_num) (by norm_num) Real.pi_gt_three.le
+    have hmid : (32 / 3) * (e * (2:ℝ) ^ ((c:ℝ))) = (e / 3) * ((2:ℝ) ^ ((5:ℝ) + (c:ℝ))) := by
+      rw [Real.rpow_add (by norm_num : (0:ℝ) < 2), show (2:ℝ) ^ (5:ℝ) = 32 from by norm_num]
+      ring
+    calc (32 * Real.log 2 / Real.pi) ≤ 32 / 3 := hpi
+      _ = (32 / 3) * 1 := by ring
+      _ ≤ (32 / 3) * (e * (2:ℝ) ^ ((c:ℝ))) := mul_le_mul_of_nonneg_left hE2 (by norm_num)
+      _ = (e / 3) * ((2:ℝ) ^ ((5:ℝ) + (c:ℝ))) := hmid
+      _ = (e / 3) * ((2 ^ (60 + 12 * c) : ℕ) : ℝ) ^ ((1:ℝ)/12) := by rw [hrootid]
+      _ ≤ (e / 3) * ((n:ℝ) ^ ((1:ℝ)/12)) :=
+          mul_le_mul_of_nonneg_left hroot (div_nonneg he.le (by norm_num))
+  have habs : (32 * Real.log 2 / Real.pi) * ((n:ℝ) ^ ((11:ℝ)/12)) ≤ (e / 3) * (n:ℝ) := by
+    have hsplit : (n:ℝ) ^ ((1:ℝ)/12) * (n:ℝ) ^ ((11:ℝ)/12) = (n:ℝ) := by
+      rw [← Real.rpow_add hnR0, show (1:ℝ)/12 + 11/12 = 1 from by norm_num, Real.rpow_one]
+    calc (32 * Real.log 2 / Real.pi) * ((n:ℝ) ^ ((11:ℝ)/12))
+        ≤ (e / 3) * ((n:ℝ) ^ ((1:ℝ)/12)) * ((n:ℝ) ^ ((11:ℝ)/12)) :=
+          mul_le_mul_of_nonneg_right hkey (Real.rpow_nonneg (by positivity) _)
+      _ = (e / 3) * (n:ℝ) := by rw [mul_assoc, hsplit]
+  rw [neg_mul] at hneg ⊢
+  exact le_trans (neg_le_neg_iff.mpr habs) hneg
+
 end OddElim
 
 
@@ -5565,20 +5993,66 @@ even-`j` main term (`o(n)`, unconditional), the small-`j` Mertens/PNT
 class-uniformity bound, and the large-`j` oscillation (BandTail) — the latter two
 forming the shared deep input with inner-floor. -/
 
-/-- **Deep signed bound.** The grouped off-diagonal signed series over
-`remainder ∖ inner` is bounded below by `−εn` for large even `n`. -/
-lemma deep_signed_bound (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e) :
-    -e * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m ≠ n),
+/-- **Remaining deep core (even-`m` half).** The even-`m` part of the grouped
+off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`.
+This is precisely the medium-band signed cancellation: the small-`|j|` Mertens/PNT
+class-uniformity bound plus the large-`|j|` oscillation (character mean-square over
+the medium band, or a fixed zero-free strip for Dirichlet `L`-functions) — the shared
+deep input with inner-floor (discussion #3806, PR #3931 routes 1/2). -/
+lemma even_part_bound (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e) :
+    -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
       goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
   sorry
+
+/-- **Deep signed bound.** The grouped off-diagonal signed series over
+`remainder ∖ inner` is bounded below by `−εn` for large even `n`. The odd-`m` half
+is elementary — `G(m) = O(log n)` on odd targets while the annulus kernel is
+`O(1/(π|j|))`, giving `−(32 log 2/π)·n^{11/12} = o(n)` (proved above) — and is
+absorbed into `−e/3·n` at the threshold `N(e) = 2^(60+12·⌈1/e⌉)`. The even-`m` half
+carries the remaining budget `−2e/3·n` and is the deep core `even_part_bound`. -/
+lemma deep_signed_bound (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n) :
+    -e * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  classical
+  have hnmod2 : n % 2 = 0 := by obtain ⟨k, hk⟩ := heven; omega
+  have h63 : 2 ^ 63 ≤ n :=
+    le_trans (Nat.pow_le_pow_right (by norm_num : (0:ℕ) < 2)
+      (show 63 ≤ 60 + 12 * Nat.ceil (1 / e) from by
+        have h1 : 1 ≤ Nat.ceil (1 / e) := Nat.one_le_ceil_iff.mpr (div_pos (by norm_num) he)
+        omega)) hbig
+  have hunion : (Finset.range (2 * n + 1)).filter (fun m => m ≠ n)
+      = (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1)
+        ∪ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n) := by
+    ext m
+    simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_range]
+    constructor
+    · intro h
+      rcases Nat.mod_two_eq_zero_or_one m with hm | hm
+      · exact Or.inr ⟨h.1, hm, h.2⟩
+      · exact Or.inl ⟨h.1, hm⟩
+    · intro h
+      rcases h with ⟨hr, h1⟩ | ⟨hr, h1⟩
+      · exact ⟨hr, by omega⟩
+      · exact ⟨hr, h1.2⟩
+  have hdisj : Disjoint ((Finset.range (2 * n + 1)).filter (fun m => m % 2 = 1))
+      ((Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n)) := by
+    rw [Finset.disjoint_left]
+    intro m h1 h2
+    simp only [Finset.mem_filter] at h1 h2
+    omega
+  rw [hunion, Finset.sum_union hdisj]
+  have hodd := odd_part_bound n heven he hbig
+  have hev := even_part_bound n h63 heven he
+  linarith
 
 
 theorem WideRemainderOuterFloor : let w := fun k : ℕ => if Nat.Prime k then Real.log (k:ℝ) else 0; let E := fun x : ℝ => Complex.exp (((2*Real.pi*x:ℝ):ℂ)*Complex.I); let S := fun (n : ℕ) (u : ℕ → ℝ) (t : ℝ) => Finset.sum (Finset.range (n+1)) (fun k => (u k:ℂ)*E ((k:ℝ)*t)); let Q := fun n : ℕ => (Nat.log 2 (n+2))^2; let arcs := fun n : ℕ => {t : ℝ | ∃ q a : ℕ, 1≤q ∧ q≤Q n ∧ a≤q ∧ Nat.Coprime a q ∧ |t-(a:ℝ)/(q:ℝ)| ≤ (Q n:ℝ)/((q:ℝ)*(n:ℝ))}; let f := fun (n : ℕ) (t : ℝ) => (S n w t)^2*E (-(n:ℝ)*t); let Q₁ := fun n : ℕ => ⌊(n:ℝ)^(1/3:ℝ)⌋₊; let H := fun n : ℕ => 256 * Q₁ n * Q n; let wideArcs := fun n : ℕ => {t : ℝ | ∃ q a : ℕ, 1≤q ∧ q≤Q₁ n ∧ a≤q ∧ Nat.Coprime a q ∧ |t-(a:ℝ)/(q:ℝ)| ≤ (H n:ℝ)/((q:ℝ)*(n:ℝ))}; let lowWideArcs := fun n : ℕ => {t : ℝ | ∃ q a : ℕ, 1≤q ∧ q≤Q n ∧ a≤q ∧ Nat.Coprime a q ∧ |t-(a:ℝ)/(q:ℝ)| ≤ (H n:ℝ)/((q:ℝ)*(n:ℝ))}; let lowPart := fun n : ℕ => lowWideArcs n \ arcs n; let remainder := fun n : ℕ => (wideArcs n \ arcs n) \ lowPart n; let inner := fun n : ℕ => {t : ℝ | ∃ q a : ℕ, 1≤q ∧ q≤Q₁ n ∧ a≤q ∧ Nat.Coprime a q ∧ |t-(a:ℝ)/(q:ℝ)| ≤ (Q n : ℝ) * (n : ℝ)^(1/6 : ℝ) / ((q:ℝ)*(n:ℝ))}; let J := fun (n : ℕ) (A : Set ℝ) => (intervalIntegral (fun t => A.indicator (f n) t) (0:ℝ) 1 MeasureTheory.volume).re; let floor := fun (A : ℕ → Set ℝ) => ∀ e : ℝ, 0 < e → ∃ N : ℕ, ∀ n : ℕ, N ≤ n → Even n → -(e * (n:ℝ)) ≤ J n (A n); floor (fun n => remainder n \ inner n) := by
   show ∀ e : ℝ, 0 < e → ∃ N : ℕ, ∀ n : ℕ, N ≤ n → Even n →
       -(e * (n:ℝ)) ≤ JG n (remainderRegion n \ innerRegion n)
   intro e hε
-  refine ⟨2^63, fun n hn heven => ?_⟩
+  refine ⟨2 ^ (60 + 12 * Nat.ceil (1 / e)), fun n hn heven => ?_⟩
   rw [← neg_mul]
   apply floor_of_offdiag n (measurableSet_outerTarget n) hε
   rw [offdiag_sum_grouped]
-  exact deep_signed_bound n hn heven hε
+  exact deep_signed_bound n heven hε hn
