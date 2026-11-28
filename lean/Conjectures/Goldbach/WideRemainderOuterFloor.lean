@@ -5488,6 +5488,114 @@ lemma abs_sum_moebius_div_le_two (y : ℕ) (hy : 0 < y) :
 end MertensInput
 
 
+section AnnulusParseval
+
+/-! ### Parseval grouping on a measurable set
+
+The Goldbach integrand `fG n t = (Σ_{k≤n} w_k e(kt))² e(-nt)` expands pointwise
+into the frequency-grouped sum over targets `m` of the convolution weight
+`goldbachConv n m` against `e((m-n)t)`. Integrating over any measurable set and
+taking real parts regroups the frozen `J` functional into the `annInt` form. -/
+
+/-- **Pointwise convolution expansion.** The Goldbach integrand is the sum over
+target frequencies `m` of the convolution weight `goldbachConv n m` against the
+character `e((m-n)t)`. -/
+lemma fG_eq_sum (n : ℕ) (t : ℝ) : fG n t
+    = ∑ m ∈ (Finset.range (2 * n + 1)), (goldbachConv n m : ℂ) * GE (((m:ℝ) - (n:ℝ)) * t) := by
+  classical
+  rw [fG, pointwise_expand]
+  have hfiber : ∀ m ∈ Finset.range (2 * n + 1),
+      (goldbachConv n m : ℂ) * GE (((m:ℝ) - (n:ℝ)) * t)
+        = ∑ p ∈ ((Finset.range (n + 1)).product (Finset.range (n + 1))).filter
+            (fun p => p.1 + p.2 = m),
+          ((GW p.1 * GW p.2 : ℝ) : ℂ) * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t) := by
+    intro m _
+    rw [← sum_fiber_conv n m]
+    push_cast
+    rw [Finset.sum_mul]
+    refine Finset.sum_congr rfl (fun p hp => ?_)
+    simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
+    have hpm : ((p.1:ℝ) + (p.2:ℝ)) = (m:ℝ) := by exact_mod_cast hp.2
+    rw [hpm]
+  have hmaps : ∀ p ∈ (Finset.range (n + 1)).product (Finset.range (n + 1)),
+      p.1 + p.2 ∈ Finset.range (2 * n + 1) := fun p hp => by
+    have h1 := Finset.mem_product.mp hp
+    rcases h1 with ⟨h1a, h1b⟩
+    rw [Finset.mem_range] at h1a h1b ⊢
+    omega
+  have hswap : ∑ m ∈ (Finset.range (2 * n + 1)),
+        ∑ p ∈ ((Finset.range (n + 1)).product (Finset.range (n + 1))).filter
+            (fun p => p.1 + p.2 = m),
+          ((GW p.1 * GW p.2 : ℝ) : ℂ) * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t)
+      = ∑ p ∈ ((Finset.range (n + 1)).product (Finset.range (n + 1))),
+          ((GW p.1 * GW p.2 : ℝ) : ℂ) * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t) :=
+    Finset.sum_fiberwise_of_maps_to hmaps (fun p => ((GW p.1 * GW p.2 : ℝ) : ℂ)
+      * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t))
+  have hflat : ∑ k1 ∈ Finset.range (n + 1), ∑ k2 ∈ Finset.range (n + 1),
+      ((GW k1 * GW k2 : ℝ) : ℂ) * GE (((k1:ℝ) + (k2:ℝ) - (n:ℝ)) * t)
+      = ∑ p ∈ (Finset.range (n + 1)).product (Finset.range (n + 1)),
+          ((GW p.1 * GW p.2 : ℝ) : ℂ) * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t) :=
+    (Finset.sum_product (Finset.range (n + 1)) (Finset.range (n + 1))
+      (fun p => ((GW p.1 * GW p.2 : ℝ) : ℂ) * GE (((p.1:ℝ) + (p.2:ℝ) - (n:ℝ)) * t))).symm
+  rw [Finset.sum_congr rfl (fun m hm => hfiber m hm), hswap]
+  exact hflat
+
+/-- **Parseval grouping.** For any measurable set `B`, the Goldbach `J` functional
+over `B` is the frequency-grouped sum of the convolution weights against the
+restricted characters. -/
+lemma JG_eq_grouped (n : ℕ) (B : Set ℝ) (hB : MeasurableSet B) :
+    JG n B
+      = ∑ m ∈ (Finset.range (2 * n + 1)),
+          goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re := by
+  classical
+  have hint : ∀ t : ℝ, B.indicator (fG n) t
+      = ∑ m ∈ (Finset.range (2 * n + 1)),
+          (goldbachConv n m : ℂ) * B.indicator (fun t' => GE (((m:ℝ) - (n:ℝ)) * t')) t := by
+    intro t
+    by_cases ht : t ∈ B
+    · rw [Set.indicator_of_mem ht, fG_eq_sum]
+      simp [Set.indicator_of_mem ht]
+    · rw [Set.indicator_of_notMem ht]
+      simp [Set.indicator_of_notMem ht]
+  have hint2 : IntervalIntegrable (fun t => B.indicator (fG n) t) MeasureTheory.volume
+      (0:ℝ) 1 :=
+    intervalIntegrable_indicator_continuous (continuous_fG n) hB
+  have hsum : ∀ m ∈ Finset.range (2 * n + 1),
+      IntervalIntegrable (fun t => (goldbachConv n m : ℂ)
+          * B.indicator (fun t' => GE (((m:ℝ) - (n:ℝ)) * t')) t)
+        MeasureTheory.volume (0:ℝ) 1 := by
+    intro m _
+    exact IntervalIntegrable.const_mul
+      (intervalIntegrable_indicator_continuous
+        (continuous_GE.comp (continuous_const.mul continuous_id)) hB) _
+  calc JG n B
+      = (intervalIntegral (fun t => B.indicator (fG n) t) (0:ℝ) 1 MeasureTheory.volume).re :=
+        rfl
+    _ = (intervalIntegral (fun t => ∑ m ∈ (Finset.range (2 * n + 1)),
+            (goldbachConv n m : ℂ) * B.indicator (fun t' => GE (((m:ℝ) - (n:ℝ)) * t')) t)
+          (0:ℝ) 1 MeasureTheory.volume).re := by
+        congr 1
+        exact intervalIntegral.integral_congr (fun t _ => hint t)
+    _ = (∑ m ∈ (Finset.range (2 * n + 1)), intervalIntegral (fun t =>
+            (goldbachConv n m : ℂ) * B.indicator (fun t' => GE (((m:ℝ) - (n:ℝ)) * t')) t)
+          (0:ℝ) 1 MeasureTheory.volume).re := by
+        congr 1
+        exact intervalIntegral.integral_finsetSum (fun m hm => hsum m hm)
+    _ = ∑ m ∈ (Finset.range (2 * n + 1)), (intervalIntegral (fun t =>
+            (goldbachConv n m : ℂ) * B.indicator (fun t' => GE (((m:ℝ) - (n:ℝ)) * t')) t)
+          (0:ℝ) 1 MeasureTheory.volume).re := by
+        simp only [Complex.re_sum]
+    _ = ∑ m ∈ (Finset.range (2 * n + 1)),
+          goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) B).re := by
+        refine Finset.sum_congr rfl (fun m _ => ?_)
+        have hcast : (((m:ℤ) - (n:ℤ) : ℤ) : ℝ) = (m:ℝ) - (n:ℝ) := by push_cast; ring
+        unfold annInt
+        rw [hcast, intervalIntegral.integral_const_mul]
+        simp [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im]
+
+end AnnulusParseval
+
+
 section KernelCollapse
 
 open scoped ComplexConjugate
