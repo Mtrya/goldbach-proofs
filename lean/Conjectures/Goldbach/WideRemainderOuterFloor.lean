@@ -5488,6 +5488,242 @@ lemma abs_sum_moebius_div_le_two (y : ℕ) (hy : 0 < y) :
 end MertensInput
 
 
+section KernelCollapse
+
+open scoped ComplexConjugate
+
+/-! ### Kernel-mass collapse calculus
+
+The model term of the medium-band signed estimate is the square of the geometric
+(Dirichlet-type) kernel against the twist `e(-n t)`. On each annulus arm the
+pointwise Parseval identity collapses it to the (real, nonnegative) kernel mass,
+and summing over the reduced residues factors the Ramanujan sum out. -/
+
+/-- The squared kernel norm is interval-integrable on any interval. -/
+lemma intervalIntegrable_kernel_norm (n : ℕ) (a b : ℝ) :
+    IntervalIntegrable (fun t : ℝ => ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2)
+      MeasureTheory.volume a b :=
+  ((continuous_kernel n).norm.pow 2).intervalIntegrable a b
+
+/-- Reflected geometric-sum reindexing `k ↦ n - k`. -/
+lemma kernel_sum_reflect (n : ℕ) (u : ℝ) :
+    ∑ k ∈ Finset.range (n + 1), GoldbachExplicitModeledMajor.phase (((k:ℝ) - (n:ℝ)) * u)
+      = ∑ k ∈ Finset.range (n + 1), GoldbachExplicitModeledMajor.phase ((-((k:ℕ):ℝ)) * u) := by
+  symm
+  refine Finset.sum_nbij (fun k => n - k) ?_ ?_ ?_ ?_
+  · intro k hk
+    have hk' := Finset.mem_range.mp hk
+    exact Finset.mem_range.mpr (by omega)
+  · intro a ha b hb hab
+    simp only [] at hab
+    have ha' := Finset.mem_range.mp ha
+    have hb' := Finset.mem_range.mp hb
+    omega
+  · intro b hb
+    have hb' := Finset.mem_range.mp hb
+    refine ⟨n - b, Finset.mem_range.mpr (by omega), ?_⟩
+    have hbb : n - (n - b) = b := by omega
+    exact hbb
+  · intro a ha
+    have ha' := Finset.mem_range.mp ha
+    have hcast : ((n - a : ℕ) : ℝ) = (n:ℝ) - (a:ℝ) := Nat.cast_sub (by omega)
+    congr 1
+    rw [hcast]
+    ring
+
+/-- The kernel times the terminal phase is the conjugate kernel. -/
+lemma kernel_mul_phase_neg (n : ℕ) (u : ℝ) :
+    GoldbachExplicitModeledMajor.kernel n u * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u)
+      = conj (GoldbachExplicitModeledMajor.kernel n u) := by
+  have hstep : ∀ k ∈ Finset.range (n+1), GoldbachExplicitModeledMajor.phase ((k:ℝ)*u)
+      * GoldbachExplicitModeledMajor.phase (-(n:ℝ)*u)
+      = GoldbachExplicitModeledMajor.phase (((k:ℝ) - (n:ℝ))*u) := by
+    intro k _
+    rw [phase_add]
+    congr 1
+    ring
+  unfold GoldbachExplicitModeledMajor.kernel
+  rw [Finset.sum_mul, Finset.sum_congr rfl (fun k hk => hstep k hk), kernel_sum_reflect,
+    map_sum (starRingEnd ℂ)]
+  refine Finset.sum_congr rfl (fun k _ => ?_)
+  rw [conj_phase, neg_mul]
+
+/-- **Pointwise Parseval.** `K_n(u)² · e(-n u) = |K_n(u)|²`. -/
+lemma kernel_sq_mul_phase_neg (n : ℕ) (u : ℝ) :
+    GoldbachExplicitModeledMajor.kernel n u ^ 2 * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u)
+      = (‖GoldbachExplicitModeledMajor.kernel n u‖ ^ 2 : ℂ) := by
+  calc GoldbachExplicitModeledMajor.kernel n u ^ 2 * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u)
+      = GoldbachExplicitModeledMajor.kernel n u
+          * (GoldbachExplicitModeledMajor.kernel n u
+            * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u)) := by ring
+    _ = GoldbachExplicitModeledMajor.kernel n u
+          * conj (GoldbachExplicitModeledMajor.kernel n u) := by
+        rw [kernel_mul_phase_neg]
+    _ = (‖GoldbachExplicitModeledMajor.kernel n u‖ ^ 2 : ℂ) :=
+        Complex.mul_conj' (GoldbachExplicitModeledMajor.kernel n u)
+
+/-- The kernel-mass difference over a symmetric pair of intervals. -/
+lemma kernelMass_sub_intervals (n : ℕ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    GoldbachExplicitModeledMajor.kernelMass n H - GoldbachExplicitModeledMajor.kernelMass n h
+      = (∫ t in (-H)..(-h), ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2)
+        + (∫ t in h..H, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2) := by
+  have hint := intervalIntegrable_kernel_norm n
+  unfold GoldbachExplicitModeledMajor.kernelMass
+  have hsplit1 : ∫ t in (-H)..H, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2
+      = (∫ t in (-H)..(-h), ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2)
+        + (∫ t in (-h)..H, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2) :=
+    (intervalIntegral.integral_add_adjacent_intervals (hint (-H) (-h)) (hint (-h) H)).symm
+  have hsplit2 : ∫ t in (-h)..H, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2
+      = (∫ t in (-h)..h, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2)
+        + (∫ t in h..H, ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2) :=
+    (intervalIntegral.integral_add_adjacent_intervals (hint (-h) h) (hint h H)).symm
+  rw [hsplit1, hsplit2]
+  ring
+
+/-- The kernel norm is even. -/
+lemma kernel_norm_even (n : ℕ) (t : ℝ) :
+    ‖GoldbachExplicitModeledMajor.kernel n (-t)‖ ^ 2
+      = ‖GoldbachExplicitModeledMajor.kernel n t‖ ^ 2 := by
+  have hconj : GoldbachExplicitModeledMajor.kernel n (-t)
+      = conj (GoldbachExplicitModeledMajor.kernel n t) := by
+    unfold GoldbachExplicitModeledMajor.kernel
+    rw [map_sum (starRingEnd ℂ)]
+    refine Finset.sum_congr rfl (fun k _ => ?_)
+    rw [conj_phase]
+    congr 1
+    ring
+  rw [hconj, Complex.norm_conj]
+
+/-- Upward shift: the integral over `(c+a)..(c+b)` of `f (t - c)` is the integral
+over `a..b` of `f`. -/
+private lemma integral_shift_pair {f : ℝ → ℂ} (a b c : ℝ) :
+    ∫ t in (c + a)..(c + b), f (t - c) = ∫ u in a..b, f u := by
+  rw [intervalIntegral.integral_comp_sub_right f c]
+  simp
+
+/-- General shift: the integral over `a..b` of `f (t - c)` is the integral over
+`(a-c)..(b-c)` of `f`. -/
+private lemma integral_shift_pair_low {f : ℝ → ℂ} (a b c : ℝ) :
+    ∫ t in a..b, f (t - c) = ∫ u in (a - c)..(b - c), f u :=
+  intervalIntegral.integral_comp_sub_right f c
+
+/-- **Annulus model collapse (single center).** The model integrand
+`K_n(t-c)² · e(-n t)` over the two annulus arms `c+h..c+H` and `c-H..c-h`
+integrates to `e(-n c) · (kernelMass n H - kernelMass n h)`. -/
+lemma annulus_model_pair (n : ℕ) (c h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    (∫ t in (c + h)..(c + H),
+        GoldbachExplicitModeledMajor.kernel n (t - c) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+      + (∫ t in (c - H)..(c - h),
+        GoldbachExplicitModeledMajor.kernel n (t - c) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+      = GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c)
+        * (GoldbachExplicitModeledMajor.kernelMass n H
+          - GoldbachExplicitModeledMajor.kernelMass n h) := by
+  have hpt : ∀ u : ℝ, GoldbachExplicitModeledMajor.kernel n u ^ 2
+        * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (u + c))
+      = GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c)
+        * ‖GoldbachExplicitModeledMajor.kernel n u‖ ^ 2 := by
+    intro u
+    have hph : GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (u + c))
+        = GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u)
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c) := by
+      rw [phase_add]
+      congr 1
+      ring
+    rw [hph, ← mul_assoc, mul_comm (GoldbachExplicitModeledMajor.kernel n u ^ 2
+      * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * u))
+      (GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c)), kernel_sq_mul_phase_neg]
+  have h1 : ∫ t in (c + h)..(c + H),
+        GoldbachExplicitModeledMajor.kernel n (t - c) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t)
+      = ∫ u in h..H, GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c)
+          * ‖GoldbachExplicitModeledMajor.kernel n u‖ ^ 2 := by
+    have hshift := integral_shift_pair (f := fun z : ℝ => GoldbachExplicitModeledMajor.kernel n z ^ 2
+      * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (z + c))) h H c
+    simp only [sub_add_cancel] at hshift
+    rw [hshift]
+    exact intervalIntegral.integral_congr (fun u _ => hpt u)
+  have h2 : ∫ t in (c - H)..(c - h),
+        GoldbachExplicitModeledMajor.kernel n (t - c) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t)
+      = ∫ u in (-H)..(-h), GoldbachExplicitModeledMajor.phase (-(n:ℝ) * c)
+          * ‖GoldbachExplicitModeledMajor.kernel n u‖ ^ 2 := by
+    have hshift := integral_shift_pair_low (f := fun z : ℝ => GoldbachExplicitModeledMajor.kernel n z ^ 2
+      * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (z + c))) (c - H) (c - h) c
+    simp only [sub_add_cancel] at hshift
+    rw [show (c - H - c) = -H from by ring, show (c - h - c) = -h from by ring] at hshift
+    rw [hshift]
+    exact intervalIntegral.integral_congr (fun u _ => hpt u)
+  rw [h1, h2, ← Complex.ofReal_sub, kernelMass_sub_intervals n h H hh hH,
+    Complex.ofReal_add, intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_const_mul, ← intervalIntegral.integral_ofReal,
+    ← intervalIntegral.integral_ofReal]
+  push_cast
+  ring
+
+/-- **Annulus model collapse (single residue).** The pair of annulus arms centered
+at the reduced fraction `a/q`. -/
+lemma collapse_single (n q a : ℕ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    (∫ t in ((a:ℝ)/q + h)..((a:ℝ)/q + H),
+        GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+      + (∫ t in ((a:ℝ)/q - H)..((a:ℝ)/q - h),
+        GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+          * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+      = GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (a:ℝ) / q)
+        * (GoldbachExplicitModeledMajor.kernelMass n H
+          - GoldbachExplicitModeledMajor.kernelMass n h) := by
+  rw [mul_div_assoc (-(n:ℝ)) (a:ℝ) q]
+  exact annulus_model_pair n ((a:ℝ)/q) h H hh hH
+
+/-- **Annulus model collapse.** Summing the model integrals over the reduced
+residues `a ⊥ q` factors the character sum out of the (nonnegative) annulus mass. -/
+lemma collapse_sum (n q : ℕ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    ∑ a ∈ (Finset.range q).filter (fun a => Nat.Coprime a q),
+      ((∫ t in ((a:ℝ)/q + h)..((a:ℝ)/q + H),
+          GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+            * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+        + (∫ t in ((a:ℝ)/q - H)..((a:ℝ)/q - h),
+          GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+            * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t)))
+      = (∑ a ∈ (Finset.range q).filter (fun a => Nat.Coprime a q),
+          GoldbachExplicitModeledMajor.phase (-(n:ℝ) * (a:ℝ) / q))
+        * (GoldbachExplicitModeledMajor.kernelMass n H
+          - GoldbachExplicitModeledMajor.kernelMass n h) := by
+  rw [Finset.sum_mul]
+  exact Finset.sum_congr rfl (fun a _ => collapse_single n q a h H hh hH)
+
+/-- **Ramanujan collapse.** The character sum in the collapse is exactly the
+Ramanujan sum `c_q(n)`. -/
+lemma collapse_sum_csum (n q : ℕ) (hq : 2 ≤ q) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    ∑ a ∈ (Finset.range q).filter (fun a => Nat.Coprime a q),
+      ((∫ t in ((a:ℝ)/q + h)..((a:ℝ)/q + H),
+          GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+            * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t))
+        + (∫ t in ((a:ℝ)/q - H)..((a:ℝ)/q - h),
+          GoldbachExplicitModeledMajor.kernel n (t - (a:ℝ)/q) ^ 2
+            * GoldbachExplicitModeledMajor.phase (-(n:ℝ) * t)))
+      = csum q n * (GoldbachExplicitModeledMajor.kernelMass n H
+          - GoldbachExplicitModeledMajor.kernelMass n h) := by
+  rw [collapse_sum n q h H hh hH]
+  have hnat : (-(n:ℤ)).natAbs = n := by rw [Int.natAbs_neg, Int.natAbs_natCast]
+  have hge := sum_GE_int_eq_csum q hq (-(n:ℤ))
+  rw [hnat] at hge
+  rw [← hge]
+  refine congrArg (fun s => s * _) (Finset.sum_congr rfl (fun a _ => ?_))
+  rw [phase_eq_GE]
+  congr 1
+
+/-- The annulus mass is nonnegative. -/
+lemma annMass_nonneg (n : ℕ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
+    0 ≤ GoldbachExplicitModeledMajor.kernelMass n H
+      - GoldbachExplicitModeledMajor.kernelMass n h :=
+  sub_nonneg.mpr (GoldbachExplicitModeledMajor.kernelMass_mono hh hH n)
+
+end KernelCollapse
+
+
 section OddElim
 
 /-- `GW k` vanishes off the primes. -/
