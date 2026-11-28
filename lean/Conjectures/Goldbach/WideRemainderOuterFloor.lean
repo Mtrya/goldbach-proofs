@@ -7080,6 +7080,7 @@ model floor), then the even-`m` off-diagonal sum is bounded below by `−(2e/3)�
 the diagonal `conv n n·μ(B)` appears once in each floor and cancels against the
 `− diag` of the even projection. This fixes the interface of the two deep children. -/
 lemma even_part_bound_of_floors (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n)
     (hB : MeasurableSet (remainderRegion n \ innerRegion n))
     (hsub : remainderRegion n \ innerRegion n ⊆ Set.Icc (0:ℝ) 1)
     (hf1 : goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
@@ -7097,8 +7098,11 @@ off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2
 This is precisely the medium-band signed cancellation: the small-`|j|` Mertens/PNT
 class-uniformity bound plus the large-`|j|` oscillation (character mean-square over
 the medium band, or a fixed zero-free strip for Dirichlet `L`-functions) — the shared
-deep input with inner-floor (discussion #3806, PR #3931 routes 1/2). -/
-lemma even_part_bound (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e) :
+deep input with inner-floor (discussion #3806, PR #3931 routes 1/2). Via
+`even_part_bound_of_floors` it reduces to the two floor statements for `B` and
+`shiftHalf B` — the cut children. -/
+lemma even_part_bound (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n) :
     -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
       goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
   sorry
@@ -7142,7 +7146,7 @@ lemma deep_signed_bound (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e)
     omega
   rw [hunion, Finset.sum_union hdisj]
   have hodd := odd_part_bound n heven he hbig
-  have hev := even_part_bound n h63 heven he
+  have hev := even_part_bound n h63 heven he hbig
   linarith
 
 
