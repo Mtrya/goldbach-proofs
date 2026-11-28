@@ -7073,6 +7073,25 @@ lemma even_part_via_JG (n : ℕ) (heven : Even n)
         - goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re :=
   JG_even_projection n heven _ hB hsub
 
+/-- **Even-part floor combination.** If both the target band `B = remainder ∖ inner`
+and its half-shift `B' = shiftHalf B` admit the diagonal-inclusive model floor
+`JG ≥ conv n n·μ(B) − (e/3)·n` (delivered by the P2 proximity plus the BandTail
+model floor), then the even-`m` off-diagonal sum is bounded below by `−(2e/3)·n`:
+the diagonal `conv n n·μ(B)` appears once in each floor and cancels against the
+`− diag` of the even projection. This fixes the interface of the two deep children. -/
+lemma even_part_bound_of_floors (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hB : MeasurableSet (remainderRegion n \ innerRegion n))
+    (hsub : remainderRegion n \ innerRegion n ⊆ Set.Icc (0:ℝ) 1)
+    (hf1 : goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+        - (e/3) * n ≤ JG n (remainderRegion n \ innerRegion n))
+    (hf2 : goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+        - (e/3) * n ≤ JG n (shiftHalf (remainderRegion n \ innerRegion n))) :
+    -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  have h1 := even_part_via_JG n heven hB hsub
+  have hEN : 0 ≤ (e:ℝ) * n := mul_nonneg he.le (Nat.cast_nonneg n)
+  linarith
+
 /-- **Remaining deep core (even-`m` half).** The even-`m` part of the grouped
 off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`.
 This is precisely the medium-band signed cancellation: the small-`|j|` Mertens/PNT
