@@ -6200,6 +6200,49 @@ even-`j` main term (`o(n)`, unconditional), the small-`j` Mertens/PNT
 class-uniformity bound, and the large-`j` oscillation (BandTail) — the latter two
 forming the shared deep input with inner-floor. -/
 
+/-- **Even-part band/tail decomposition (interface of the two deep targets).**
+The even-`m` signed sum splits at a frequency cutoff `J₀` into the *linear band*
+`|m − n| ≤ J₀` — where `sinc_q(j) = 2(H_q − h_q) + O(j²H_q³)` uniformly by
+`sinc_linearization`, so the Ramanujan linear-moment identity extracts the main
+term — and the *tail* `|m − n| > J₀`, a pure oscillation regime. The reduction is
+exact and unconditional for every cutoff `J₀`; each piece is an independent closed
+target. This is the formal two-part interface of the shared deep input agreed on
+discussion #3806 (band = class-uniformity of the Goldbach masses in residue
+classes, tail = character mean-square / BandTail oscillation). Note the
+linearization error on the band is itself a Ramanujan-weighted sum against the
+smooth weight `j²`, so it falls under the same class-uniformity input as the main
+term — the premises below therefore keep the exact `annInt` kernel. -/
+lemma even_part_bound_of_parts (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (J₀ : ℕ)
+    (hband : -(e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter
+        (fun m => m % 2 = 0 ∧ m ≠ n ∧ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re)
+    (htail : -(e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter
+        (fun m => m % 2 = 0 ∧ m ≠ n ∧ ¬ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re) :
+    -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  classical
+  have hunion : (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n)
+      = (Finset.range (2 * n + 1)).filter
+          (fun m => m % 2 = 0 ∧ m ≠ n ∧ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀)
+        ∪ (Finset.range (2 * n + 1)).filter
+          (fun m => m % 2 = 0 ∧ m ≠ n ∧ ¬ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀) := by
+    ext m
+    simp only [Finset.mem_filter, Finset.mem_union]
+    by_cases h : ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀ <;> tauto
+  have hdisj : Disjoint
+      ((Finset.range (2 * n + 1)).filter
+        (fun m => m % 2 = 0 ∧ m ≠ n ∧ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀))
+      ((Finset.range (2 * n + 1)).filter
+        (fun m => m % 2 = 0 ∧ m ≠ n ∧ ¬ ((m:ℤ) - (n:ℤ)).natAbs ≤ J₀)) := by
+    rw [Finset.disjoint_left]
+    intro m h1 h2
+    simp only [Finset.mem_filter] at h1 h2
+    tauto
+  rw [hunion, Finset.sum_union hdisj]
+  linarith
+
 /-- **Remaining deep core (even-`m` half).** The even-`m` part of the grouped
 off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`.
 This is precisely the medium-band signed cancellation: the small-`|j|` Mertens/PNT
