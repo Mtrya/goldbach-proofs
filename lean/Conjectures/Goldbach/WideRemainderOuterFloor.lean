@@ -456,6 +456,152 @@ lemma measurableSet_remainderRegion (n : ℕ) : MeasurableSet (remainderRegion n
   ((measurableSet_wideArcsRegion n).diff (measurableSet_arcsRegion n)).diff
     (measurableSet_lowPartRegion n)
 
+/-! ### The wide-arc window is far below `n` -/
+
+/-- For `L ≥ 63` the binomial tail of `(L+1)^6` is absorbed by one extra factor `L^6`. -/
+private lemma pow_six_succ_le_two_mul (L : ℕ) (hL : 63 ≤ L) : (L + 1)^6 ≤ 2 * L^6 := by
+  have h1 : 1 ≤ L := by omega
+  have hpow5 : ∀ k : ℕ, k ≤ 5 → L^k ≤ L^5 := fun k hk => pow_le_pow_right' h1 hk
+  have htail : 6*L^5 + 15*L^4 + 20*L^3 + 15*L^2 + 6*L + 1 ≤ 63 * L^5 := by
+    have e5 : 15 * L^4 ≤ 15 * L^5 :=
+      mul_le_mul_of_nonneg_left (hpow5 4 (by omega)) (Nat.zero_le _)
+    have e4 : 20 * L^3 ≤ 20 * L^5 :=
+      mul_le_mul_of_nonneg_left (hpow5 3 (by omega)) (Nat.zero_le _)
+    have e3 : 15 * L^2 ≤ 15 * L^5 :=
+      mul_le_mul_of_nonneg_left (hpow5 2 (by omega)) (Nat.zero_le _)
+    have h15 : L ≤ L^5 := by simpa only [Nat.pow_one] using hpow5 1 (by omega)
+    have e2 : 6 * L ≤ 6 * L^5 := mul_le_mul_of_nonneg_left h15 (Nat.zero_le _)
+    have e1 : (1:ℕ) ≤ L^5 := hpow5 0 (by omega)
+    omega
+  have hL6 : L * L^5 = L^6 := calc
+    L * L^5 = L^1 * L^5 := by rw [Nat.pow_one]
+    _ = L^(1+5) := (Nat.pow_add L 1 5).symm
+    _ = L^6 := by norm_num
+  calc (L+1)^6 = L^6 + (6*L^5 + 15*L^4 + 20*L^3 + 15*L^2 + 6*L + 1) := by ring
+    _ ≤ L^6 + 63 * L^5 := Nat.add_le_add_left htail _
+    _ ≤ L^6 + L * L^5 :=
+        Nat.add_le_add_left (mul_le_mul_of_nonneg_right hL (Nat.zero_le _)) _
+    _ = L^6 + L^6 := by rw [hL6]
+    _ = 2 * L^6 := by ring
+
+/-- Induction engine: `(63+k)^6 · 2^25 < 2^(63+k)`, i.e. `L^6 < 2^(L-25)` for `L ≥ 63`. -/
+private lemma pow_six_mul_two25_lt (k : ℕ) : (63 + k)^6 * 2^25 < 2^(63 + k) := by
+  induction k with
+  | zero =>
+    have h : 63^6 < 2^38 := by norm_num
+    calc 63^6 * 2^25 < 2^38 * 2^25 := mul_lt_mul_of_pos_right h (by norm_num)
+      _ = 2^(38+25) := (Nat.pow_add 2 38 25).symm
+      _ = 2^63 := by norm_num
+  | succ k ih =>
+    have heq : 63 + (k+1) = 63 + k + 1 := by omega
+    rw [heq]
+    have h1 := pow_six_succ_le_two_mul (63+k) (by omega)
+    calc (63+k+1)^6 * 2^25 ≤ 2 * (63+k)^6 * 2^25 :=
+        mul_le_mul_of_nonneg_right h1 (Nat.zero_le _)
+      _ = (63+k)^6 * 2^25 * 2 := by ring
+      _ < 2^(63+k) * 2 := mul_lt_mul_of_pos_right ih (by norm_num)
+      _ = 2^(63+k+1) := by rw [Nat.pow_succ]
+
+/-- **The window is far below `n`.** For `n ≥ 2^63`,
+`Hf n = 256·⌊n^{1/3}⌋·(log₂(n+2))² < n`. In particular every wide arc
+`|t - a/q| ≤ Hf n/(qn)` with `q ≤ Q1f n` lies inside `(0,1)`. -/
+lemma Hf_lt_n (n : ℕ) (hn : 2^63 ≤ n) : Hf n < n := by
+  have hpos : 0 < n + 2 := by omega
+  obtain ⟨L, hLdef⟩ : ∃ L : ℕ, L = Nat.log 2 (n + 2) := ⟨Nat.log 2 (n + 2), rfl⟩
+  have hL63 : 63 ≤ L := by
+    by_contra hcon
+    push_neg at hcon
+    have hlt := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) (n+2)
+    rw [← hLdef] at hlt
+    simp only [Nat.succ_eq_add_one] at hlt
+    have h2 : 2^(L+1) ≤ 2^63 := pow_le_pow_right' (a := 2) (by norm_num) (by omega)
+    omega
+  have h2L : 2^L ≤ n + 2 := by
+    rw [hLdef]
+    exact Nat.pow_log_le_self 2 (by omega)
+  have hp2 : 2^(L-1) ≤ n := by
+    have hL1 : 2^L = 2^(L-1) * 2 := by
+      rw [← Nat.pow_succ 2 (L-1)]
+      exact congrArg (2 ^ ·) (show L = (L-1) + 1 from by omega)
+    omega
+  have hk := pow_six_mul_two25_lt (L - 63)
+  have hLL : 63 + (L - 63) = L := by omega
+  have hk2 : L^6 * 2^25 < 2^L := hLL ▸ hk
+  have hkey : L^6 * 2^24 < n := by
+    have h1 : L^6 * 2^25 = 2 * (L^6 * 2^24) := by ring
+    have h2 : 2^L ≤ 2 * n := by omega
+    have h3 : 2 * (L^6 * 2^24) < 2^L := by rw [← h1]; exact hk2
+    exact lt_of_mul_lt_mul_left (h3.trans_le h2) (Nat.zero_le _)
+  have hn1 : 0 ≤ (n:ℝ) := Nat.cast_nonneg n
+  have hposn : 0 < (n:ℝ) := Nat.cast_pos.mpr (by omega)
+  have h16L : (16:ℝ) * L < (n:ℝ)^(1/6:ℝ) := by
+    by_contra hcon
+    push_neg at hcon
+    have hpow : ((n:ℝ)^(1/6:ℝ))^((6:ℕ):ℝ) = (n:ℝ) := by
+      rw [← Real.rpow_mul hn1]
+      have he : (1/6:ℝ) * ((6:ℕ):ℝ) = 1 := by norm_num
+      rw [he, Real.rpow_one]
+    have hle : ((n:ℝ)^(1/6:ℝ))^((6:ℕ):ℝ) ≤ ((16:ℝ)*L)^((6:ℕ):ℝ) :=
+      Real.rpow_le_rpow (Real.rpow_nonneg hn1 (1/6:ℝ)) hcon (by norm_num)
+    have h16 : ((16:ℝ)*L)^((6:ℕ):ℝ) < (n:ℝ) := by
+      have e1 : ((16:ℝ)*L)^((6:ℕ):ℝ) = ((16:ℝ)*L)^(6:ℕ) := Real.rpow_natCast _ 6
+      have e2 : ((16:ℝ)*L)^(6:ℕ) = (16:ℝ)^(6:ℕ) * (L:ℝ)^(6:ℕ) := mul_pow _ _ 6
+      have e3 : (L:ℝ)^(6:ℕ) = ((L^6:ℕ):ℝ) := by norm_cast
+      have e4 : (16:ℝ)^(6:ℕ) = ((16^6:ℕ):ℝ) := by norm_cast
+      have e5 : ((16^6:ℕ):ℝ) = ((2^24:ℕ):ℝ) := by norm_num
+      rw [e1, e2, e4, e5, e3, ← Nat.cast_mul, mul_comm]
+      exact Nat.cast_lt.mpr hkey
+    rw [hpow] at hle
+    linarith
+  have hsquare : ((16:ℝ)*L)^((2:ℕ):ℝ) < (n:ℝ)^(1/3:ℝ) := by
+    have h1 := Real.rpow_lt_rpow (show 0 ≤ (16:ℝ)*L from by positivity) h16L
+      (show 0 < ((2:ℕ):ℝ) from by norm_num)
+    have h2 : ((n:ℝ)^(1/6:ℝ))^((2:ℕ):ℝ) = (n:ℝ)^(1/3:ℝ) := by
+      rw [← Real.rpow_mul hn1]
+      have he : (1/6:ℝ) * ((2:ℕ):ℝ) = 1/3 := by norm_num
+      rw [he]
+    rw [h2] at h1
+    exact h1
+  have hone : (1:ℝ) < (n:ℝ)^(1/3:ℝ) := by
+    have h1n : (1:ℕ) < n := by omega
+    have h2 := Real.rpow_lt_rpow (show (0:ℝ) ≤ 1 from by norm_num)
+      (show (1:ℝ) < (n:ℝ) from by exact_mod_cast h1n) (show 0 < (1/3:ℝ) from by norm_num)
+    rwa [Real.one_rpow] at h2
+  have htwo3 : (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(1/3:ℝ) < (n:ℝ) := by
+    have he1 : (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(1/3:ℝ) = (n:ℝ)^(2/3:ℝ) := by
+      rw [← Real.rpow_add hposn]
+      have he : (1/3:ℝ) + (1/3:ℝ) = 2/3 := by ring
+      rw [he]
+    have he2 : (n:ℝ) = (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(2/3:ℝ) := by
+      rw [← Real.rpow_add hposn]
+      have he : (1/3:ℝ) + (2/3:ℝ) = 1 := by ring
+      rw [he, Real.rpow_one]
+    calc (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(1/3:ℝ) = (n:ℝ)^(2/3:ℝ) := he1
+      _ < (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(2/3:ℝ) := by
+          have h := mul_lt_mul_of_pos_right hone (Real.rpow_pos_of_pos hposn (2/3:ℝ))
+          rwa [one_mul] at h
+      _ = (n:ℝ) := he2.symm
+  have hQ1 : (Q1f n : ℝ) ≤ (n:ℝ)^(1/3:ℝ) := Nat.floor_le (Real.rpow_nonneg hn1 (1/3:ℝ))
+  have hHf : (Hf n : ℝ) ≤ (n:ℝ)^(1/3:ℝ) * ((16:ℝ)*L)^((2:ℕ):ℝ) := by
+    have h1 : (Hf n : ℝ) = 256 * (Q1f n : ℝ) * (Qf n : ℝ) := by
+      simp only [Hf]; norm_cast
+    rw [h1]
+    have hQf : (Qf n : ℝ) = (L:ℝ)^(2:ℕ) := by simp only [Qf, ← hLdef]; norm_cast
+    rw [hQf]
+    have hq : (256:ℝ) * (Q1f n:ℝ) ≤ (256:ℝ) * (n:ℝ)^(1/3:ℝ) :=
+      mul_le_mul_of_nonneg_left hQ1 (by norm_num)
+    have hex : (256:ℝ) * (n:ℝ)^(1/3:ℝ) * (L:ℝ)^(2:ℕ)
+        = (n:ℝ)^(1/3:ℝ) * ((16:ℝ)*L)^((2:ℕ):ℝ) := by
+      rw [Real.rpow_natCast, mul_pow]; ring
+    rw [← hex]
+    exact mul_le_mul_of_nonneg_right hq (sq_nonneg (L:ℝ))
+  have hreal : (Hf n : ℝ) < (n:ℝ) :=
+    calc (Hf n : ℝ) ≤ (n:ℝ)^(1/3:ℝ) * ((16:ℝ)*L)^((2:ℕ):ℝ) := hHf
+      _ < (n:ℝ)^(1/3:ℝ) * (n:ℝ)^(1/3:ℝ) :=
+          mul_lt_mul_of_pos_left hsquare (Real.rpow_pos_of_pos hposn (1/3:ℝ))
+      _ < (n:ℝ) := htwo3
+  exact Nat.cast_lt.mp hreal
+
 /-- **The route partition.** The weighted Goldbach count `JG n univ` splits exactly into
 the five route pieces: major arcs, low-modulus skirt, the target band
 (`remainder ∩ inner`), the outer skirt (`remainder \ inner`) and the deep minor arcs.
