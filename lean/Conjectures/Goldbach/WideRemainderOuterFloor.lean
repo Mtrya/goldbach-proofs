@@ -2474,6 +2474,160 @@ lemma sum_moebius_mul_div_eq_totient (g : ℕ) (hg : 0 < g) (hsq : Squarefree g)
     (Nat.cast_sub (Nat.succ_le_of_lt (Nat.pos_of_mem_primeFactors hp))).symm
   exact Finset.prod_congr rfl hfin
 
+
+section RamanujanMoment
+
+
+/-- The totient as an arithmetic function over `ℂ`. -/
+noncomputable def phiC : ArithmeticFunction ℂ := ⟨fun n => (Nat.totient n : ℂ), by simp⟩
+
+/-- The identity as an arithmetic function over `ℂ`. -/
+noncomputable def idC : ArithmeticFunction ℂ := ⟨fun n => (n : ℂ), by simp⟩
+
+@[simp] theorem phiC_apply (n : ℕ) : phiC n = (Nat.totient n : ℂ) := rfl
+
+@[simp] theorem idC_apply (n : ℕ) : idC n = (n : ℂ) := rfl
+
+/-- Möbius function over `ℂ`. -/
+noncomputable abbrev muC : ArithmeticFunction ℂ :=
+  ((ArithmeticFunction.moebius : ArithmeticFunction ℤ) : ArithmeticFunction ℂ)
+
+/-- Zeta function over `ℂ`. -/
+noncomputable abbrev zetaC : ArithmeticFunction ℂ :=
+  ((ArithmeticFunction.zeta : ArithmeticFunction ℕ) : ArithmeticFunction ℂ)
+
+/-- `ζ ⋆ φ = id` (the sum of totients over divisors is the identity). -/
+theorem zeta_mul_phiC : zetaC * phiC = idC := by
+  ext n
+  rw [ArithmeticFunction.coe_zeta_mul_apply]
+  simp only [phiC_apply, idC_apply]
+  exact_mod_cast Nat.sum_totient n
+
+/-- `μ ⋆ id = φ` (Möbius inversion of the identity). -/
+theorem moebius_mul_idC : muC * idC = phiC := by
+  have h1 : zetaC * phiC = idC := zeta_mul_phiC
+  have h2 : muC * zetaC = 1 := ArithmeticFunction.coe_moebius_mul_coe_zeta
+  rw [← h1, ← mul_assoc, h2, one_mul]
+
+/-- The φ–Möbius identity: `φ(q) = ∑_{d|q} μ(d)·(q/d)`. -/
+theorem phi_eq_sum_moebius (q : ℕ) (hq : 0 < q) :
+    (Nat.totient q : ℂ)
+      = ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q / d : ℕ) : ℂ) := by
+  have hq := congrArg (fun F : ArithmeticFunction ℂ => F q) moebius_mul_idC
+  simp only [muC, ArithmeticFunction.mul_apply, ArithmeticFunction.intCoe_apply, idC_apply, phiC_apply] at hq
+  rw [Nat.sum_divisorsAntidiagonal
+    (fun a b => ((ArithmeticFunction.moebius a : ℤ) : ℂ) * ((b : ℕ) : ℂ))] at hq
+  exact hq.symm
+
+/-- Twice the sum of the first `d` naturals is `d·(d-1)`. -/
+theorem sum_range_double (d : ℕ) : ∑ k ∈ Finset.range d, (k:ℂ) * 2 = (d:ℂ) * ((d:ℂ) - 1) := by
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [Finset.sum_range_succ, ih]
+    push_cast
+    ring
+
+/-- Sum of the first `d` naturals in `ℂ`. -/
+theorem sum_range_id_cast (d : ℕ) : ∑ k ∈ Finset.range d, (k:ℂ) = ((d:ℂ) * ((d:ℂ) - 1)) / 2 := by
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [Finset.sum_range_succ, ih]
+    field_simp
+    push_cast
+    ring
+
+/-- Sum of `r < m·d` over the multiples of `m`. -/
+theorem sum_range_filter_dvd (m d : ℕ) (hm : 0 < m) :
+    ∑ r ∈ (Finset.range (m * d)).filter (fun r => m ∣ r), (r:ℂ)
+      = (m:ℂ) * ∑ k ∈ Finset.range d, (k:ℂ) := by
+  have hset : (Finset.range (m * d)).filter (fun r => m ∣ r)
+      = (Finset.range d).image (fun k => k * m) := by
+    ext r
+    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_image]
+    constructor
+    · rintro ⟨hr, hdvd⟩
+      obtain ⟨c, hc⟩ := hdvd
+      refine ⟨c, ?_, ?_⟩
+      · exact Nat.lt_of_mul_lt_mul_left (show m * c < m * d from by rw [← hc]; exact hr)
+      · exact (Nat.mul_comm c m).trans hc.symm
+    · rintro ⟨t, ht1, ht2⟩
+      refine ⟨?_, ?_⟩
+      · rw [← ht2, Nat.mul_comm t m]
+        exact Nat.mul_lt_mul_of_pos_left ht1 hm
+      · rw [← ht2]
+        exact Nat.dvd_mul_left m t
+  rw [hset, Finset.sum_image (fun t1 _ t2 _ h => Nat.eq_of_mul_eq_mul_right hm h)]
+  simp only [Finset.mul_sum, Finset.sum_mul, Nat.cast_mul, mul_comm]
+
+/-- **Ramanujan-sum moment identity** (hehehe3410, discussion #3806): for `q ≥ 2`,
+`∑_{r<q} r·c_q(r) = −q·φ(q)/2`. -/
+theorem ramanujan_moment (q : ℕ) (hq : 2 ≤ q) :
+    ∑ r ∈ Finset.range q, (r:ℂ) * csum q r = -(q:ℂ) * ((Nat.totient q : ℕ) : ℂ) / 2 := by
+  classical
+  have hq0 : 0 < q := lt_of_le_of_lt (Nat.zero_le 1) hq
+  have hq1 : q ≠ 1 := by omega
+  have h1 : ∑ r ∈ Finset.range q, (r:ℂ) * csum q r
+      = ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ)
+          * ∑ r ∈ (Finset.range q).filter (fun r => (q/d:ℕ) ∣ r), (r:ℂ) := by
+    have hex : ∀ r ∈ Finset.range q, (r:ℂ) * csum q r
+        = ∑ d ∈ Nat.divisors q, (r:ℂ) * (((ArithmeticFunction.moebius d : ℤ) : ℂ) *
+            (if (q/d:ℕ) ∣ r then ((q/d:ℕ):ℂ) else 0)) := by
+      intro r _
+      rw [csum_eq_moebius q r hq0, Finset.mul_sum]
+    rw [Finset.sum_congr rfl hex, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun d hd => ?_
+    have hfactor : ∀ r ∈ Finset.range q,
+        (r:ℂ) * (((ArithmeticFunction.moebius d : ℤ) : ℂ) *
+          (if (q/d:ℕ) ∣ r then ((q/d:ℕ):ℂ) else 0))
+        = ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ) *
+          (if (q/d:ℕ) ∣ r then (r:ℂ) else 0) := by
+      intro r _
+      by_cases h : (q/d:ℕ) ∣ r
+      · rw [if_pos h, if_pos h]; ring
+      · rw [if_neg h, if_neg h]; ring
+    rw [Finset.sum_congr rfl hfactor, ← Finset.mul_sum, ← Finset.sum_filter]
+  have h2 : ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ)
+        * ∑ r ∈ (Finset.range q).filter (fun r => (q/d:ℕ) ∣ r), (r:ℂ)
+      = ∑ d ∈ Nat.divisors q, ((q:ℂ)/2) *
+          (((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q:ℂ) - ((q/d:ℕ):ℂ))) := by
+    refine Finset.sum_congr rfl fun d hd => ?_
+    have hdvd : d ∣ q := (Nat.mem_divisors.mp hd).1
+    have hposm : 0 < (q/d:ℕ) :=
+      Nat.div_pos (Nat.le_of_dvd hq0 hdvd) (Nat.pos_of_dvd_of_pos hdvd hq0)
+    have hcd : ((q/d:ℕ):ℂ) * (d:ℂ) = (q:ℂ) := by
+      rw [← Nat.cast_mul, Nat.mul_comm (q/d:ℕ) d, Nat.mul_div_cancel' hdvd]
+    have hcdd : ((q/d:ℕ):ℂ) * ((d:ℂ) - 1) = (q:ℂ) - ((q/d:ℕ):ℂ) := by
+      rw [mul_sub, mul_one, hcd]
+    have key : ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ) *
+        (((q/d:ℕ):ℂ) * ((d:ℂ) * ((d:ℂ) - 1)))
+      = (q:ℂ) * ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q:ℂ) - ((q/d:ℕ):ℂ)) := by
+      calc ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ) *
+              (((q/d:ℕ):ℂ) * ((d:ℂ) * ((d:ℂ)-1)))
+          = ((ArithmeticFunction.moebius d : ℤ) : ℂ) * (((q/d:ℕ):ℂ) * (d:ℂ)) *
+              (((q/d:ℕ):ℂ) * ((d:ℂ)-1)) := by ring
+        _ = ((ArithmeticFunction.moebius d : ℤ) : ℂ) * (q:ℂ) * ((q:ℂ) - ((q/d:ℕ):ℂ)) := by
+              rw [hcd, hcdd]
+        _ = (q:ℂ) * ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q:ℂ) - ((q/d:ℕ):ℂ)) := by ring
+    have hrange : Finset.range q = Finset.range ((q/d:ℕ) * d) := by
+      rw [Nat.mul_comm, Nat.mul_div_cancel' hdvd]
+    rw [hrange, sum_range_filter_dvd (q/d) d hposm, sum_range_id_cast d,
+      mul_div_assoc', mul_div_assoc', key, div_mul_eq_mul_div, mul_assoc]
+  rw [h1, h2, ← Finset.mul_sum]
+  have hsplit : ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ) *
+        ((q:ℂ) - ((q/d:ℕ):ℂ))
+      = (q:ℂ) * ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ)
+        - ∑ d ∈ Nat.divisors q, ((ArithmeticFunction.moebius d : ℤ) : ℂ) * ((q/d:ℕ):ℂ) := by
+    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun d hd => ?_
+    ring
+  rw [hsplit, sum_moebius_divisors_eq_indicator q hq0, if_neg hq1, phi_eq_sum_moebius q hq0,
+    mul_zero, zero_sub]
+  simp only [div_eq_inv_mul]
+  ring
+
+end RamanujanMoment
 /-- Squarefree evaluation of the Ramanujan sum: `c_q(n) = μ(q/(q,n)) · φ((q,n))`. -/
 lemma csum_eq_moebius_totient (q n : ℕ) (hq : 0 < q) (hsq : Squarefree q) :
     csum q n
