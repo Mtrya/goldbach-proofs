@@ -5118,6 +5118,169 @@ end OffDiagGroup
 end OuterPhi
 
 
+/-! ### Elementary Möbius input for the small-`j` regime
+
+The small-`j` class-uniformity estimate reduces to the elementary bound
+`|∑_{k≤y} μ(k)/k| ≤ 2` for `y ≥ 1`, applied at `y = ⌊Q₁/d⌋` and `y = ⌊Q/d⌋`
+after expanding `∑_{Q<q≤Q₁} c_q(j)/q` into a divisor sum.  The three standard
+identities below are formalized from scratch; they are elementary consequences
+of Möbius inversion over divisors and need no deep analytic input. -/
+
+section MertensInput
+
+/-- **Möbius inversion over divisors** (real-valued): `∑_{d|n} μ(d) = [n = 1]`. -/
+lemma sum_moebius_divisors_eq (n : ℕ) :
+    ∑ d ∈ Nat.divisors n, (ArithmeticFunction.moebius d : ℝ) = if n = 1 then 1 else 0 := by
+  have h := ArithmeticFunction.coe_moebius_mul_coe_zeta (R := ℝ)
+  have h1 := congrArg (fun F : ArithmeticFunction ℝ => F n) h
+  rw [ArithmeticFunction.coe_mul_zeta_apply, ArithmeticFunction.one_apply] at h1
+  exact h1
+
+/-- **Elementary Möbius summatory identity**: `∑_{k≤y} μ(k)·⌊y/k⌋ = 1` for `y ≥ 1`. -/
+lemma sum_moebius_mul_floor_eq_one (y : ℕ) (hy : 0 < y) :
+    ∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ) = 1 := by
+  have hswap : ∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ)
+      = ∑ m ∈ Finset.Icc 1 y, ∑ d ∈ Nat.divisors m, (ArithmeticFunction.moebius d : ℝ) := by
+    have hcard : ∀ k ∈ Finset.Icc 1 y,
+        (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ)
+          = ∑ e ∈ Finset.Icc 1 y, if k ∣ e then (ArithmeticFunction.moebius k : ℝ) else 0 := by
+      intro k hk
+      have hw : (Finset.Icc 1 y).filter (fun e => k ∣ e)
+          = (Finset.Ioc 0 y).filter (fun e => k ∣ e) := by
+        refine Finset.ext fun e => ?_
+        rw [Finset.mem_filter, Finset.mem_Icc, Finset.mem_filter, Finset.mem_Ioc]
+        constructor
+        · intro h
+          have hkd : k ∣ e := h.2
+          rcases hkd with ⟨c, hc⟩
+          exact And.intro (And.intro (by omega) (by omega)) (Exists.intro c hc)
+        · intro h
+          have hkd : k ∣ e := h.2
+          rcases hkd with ⟨c, hc⟩
+          exact And.intro (And.intro (by omega) (by omega)) (Exists.intro c hc)
+      rw [← Finset.sum_filter, hw, ← Nat.Ioc_filter_dvd_card_eq_div, Finset.sum_const,
+        nsmul_eq_mul]
+      ring
+    rw [Finset.sum_congr rfl (fun k hk => hcard k hk), Finset.sum_comm]
+    refine Finset.sum_congr rfl fun e he => ?_
+    have hdiv : (Finset.Icc 1 y).filter (fun k => k ∣ e) = Nat.divisors e := by
+      refine Finset.ext fun k => ?_
+      have hemem : 1 ≤ e ∧ e ≤ y := Finset.mem_Icc.mp he
+      have h1e : 1 ≤ e := hemem.1
+      have h2e : e ≤ y := hemem.2
+      rw [Finset.mem_filter, Finset.mem_Icc, Nat.mem_divisors]
+      constructor
+      · intro h
+        exact And.intro h.2 (by omega)
+      · intro h
+        have hk1 : 1 ≤ k := by
+          have hpos : 0 < k := Nat.pos_of_dvd_of_pos h.1 (by omega)
+          omega
+        have hky : k ≤ y := Nat.le_trans (Nat.le_of_dvd (by omega) h.1) (by omega)
+        exact And.intro (And.intro hk1 hky) h.1
+    rw [← Finset.sum_filter, hdiv, sum_moebius_divisors_eq]
+  rw [hswap]
+  have hfin : ∑ m ∈ Finset.Icc 1 y, ∑ d ∈ Nat.divisors m, (ArithmeticFunction.moebius d : ℝ)
+      = ∑ m ∈ Finset.Icc 1 y, (if m = 1 then 1 else 0) := by
+    refine Finset.sum_congr rfl fun m _ => ?_
+    rw [sum_moebius_divisors_eq]
+  rw [hfin, Finset.sum_eq_single 1]
+  · simp
+  · intro b _ hb; simp [hb]
+  · intro h; exact absurd (Finset.mem_Icc.mpr ⟨by omega, by omega⟩) h
+
+/-- **Elementary Möbius summatory bound**: `|∑_{k≤y} μ(k)/k| ≤ 2` for `y ≥ 1`.
+This is the only input the small-`j` regime needs; it is unconditional and
+elementary (the tail `∑ μ(k)·((y%k)/k)` is bounded termwise by `y`). -/
+lemma abs_sum_moebius_div_le_two (y : ℕ) (hy : 0 < y) :
+    |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k| ≤ 2 := by
+  have hyR : (0:ℝ) < y := by exact_mod_cast hy
+  have hexpand : ∀ k : ℕ, ((ArithmeticFunction.moebius k : ℝ) / (k:ℝ)) * (y:ℝ)
+      = (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ)
+        + (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ)) := by
+    intro k
+    by_cases hk0 : k = 0
+    · subst hk0
+      simp
+    · have hdm : ((y / k : ℕ) : ℝ) * (k:ℝ) + ((y % k : ℕ) : ℝ) = (y:ℝ) := by
+        exact_mod_cast Nat.div_add_mod' y k
+      have hkne : (k:ℝ) ≠ 0 := by positivity
+      calc ((ArithmeticFunction.moebius k : ℝ) / (k:ℝ)) * (y:ℝ)
+          = (ArithmeticFunction.moebius k : ℝ) * ((y:ℝ) / (k:ℝ)) := by ring
+        _ = (ArithmeticFunction.moebius k : ℝ)
+              * (((y / k : ℕ) : ℝ) + (((y % k : ℕ) : ℝ) / (k:ℝ))) := by
+            congr 1
+            rw [div_eq_iff hkne]
+            field_simp
+            linarith [hdm]
+        _ = (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ)
+              + (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ)) := by
+            ring
+  have key : (∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k) * (y:ℝ)
+      = (∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * ((y / k : ℕ) : ℝ))
+        + ∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ)) := by
+    rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun k _ => hexpand k
+  have hfrac : |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+      ≤ (y:ℝ) := by
+    have h1 : |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+        ≤ ∑ k ∈ Finset.Icc 1 y, |(ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))| :=
+      Finset.abs_sum_le_sum_abs _ _
+    have h2 : ∑ k ∈ Finset.Icc 1 y, |(ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+        ≤ (y:ℝ) := by
+      have hcard : (∑ k ∈ Finset.Icc 1 y, (1:ℝ)) = (y:ℝ) := by
+        simp [Finset.sum_const, Nat.card_Icc]
+      have hstep : ∑ k ∈ Finset.Icc 1 y, |(ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+          ≤ ∑ k ∈ Finset.Icc 1 y, (1:ℝ) := by
+        refine Finset.sum_le_sum fun k hk => ?_
+        have hkpos : (0:ℝ) < k := by
+          rcases Finset.mem_Icc.mp hk with ⟨h1, _⟩; exact_mod_cast h1
+        have hmod : (y % k : ℕ) < k := Nat.mod_lt y (by exact_mod_cast hkpos)
+        have hnonneg : 0 ≤ ((y % k : ℕ) : ℝ) / (k:ℝ) := by positivity
+        have hle : ((y % k : ℕ) : ℝ) / (k:ℝ) ≤ 1 := by
+          rw [div_le_one (by positivity)]
+          exact_mod_cast hmod.le
+        have hμ : |(ArithmeticFunction.moebius k : ℝ)| ≤ 1 := by
+          exact_mod_cast ArithmeticFunction.abs_moebius_le_one (n := k)
+        have hbabs : |((y % k : ℕ) : ℝ) / (k:ℝ)| = ((y % k : ℕ) : ℝ) / (k:ℝ) :=
+          abs_of_nonneg hnonneg
+        have h1k : |(ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+            ≤ |(ArithmeticFunction.moebius k : ℝ)| * |((y % k : ℕ) : ℝ) / (k:ℝ)| := (abs_mul _ _).le
+        rw [hbabs] at h1k
+        have h2k : |(ArithmeticFunction.moebius k : ℝ)| * (((y % k : ℕ) : ℝ) / (k:ℝ))
+            ≤ 1 * (((y % k : ℕ) : ℝ) / (k:ℝ)) :=
+          mul_le_mul_of_nonneg_right hμ hnonneg
+        have h3k : 1 * (((y % k : ℕ) : ℝ) / (k:ℝ)) = (((y % k : ℕ) : ℝ) / (k:ℝ)) := by ring
+        linarith [h1k, h2k, h3k, hle]
+      linarith [hstep, hcard]
+    linarith [h1, h2]
+  have hmain : |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k| * (y:ℝ)
+      ≤ 1 + (y:ℝ) := by
+    have h1 : |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k| * (y:ℝ)
+        = |(∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k) * (y:ℝ)| := by
+      rw [abs_mul, abs_of_nonneg (by positivity : (0:ℝ) ≤ y)]
+    rw [h1, key, sum_moebius_mul_floor_eq_one y hy]
+    have h2 : |(1:ℝ) + ∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))|
+        ≤ (1:ℝ) + |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) * (((y % k : ℕ) : ℝ) / (k:ℝ))| := by
+      simpa using abs_add_le (1:ℝ) _
+    linarith [h2, hfrac]
+  have hyne : (y:ℝ) ≠ 0 := ne_of_gt hyR
+  have hfinal : |∑ k ∈ Finset.Icc 1 y, (ArithmeticFunction.moebius k : ℝ) / k| ≤ 1 + 1/(y:ℝ) := by
+    have hformsame : (1:ℝ) + 1 / (y:ℝ) = (1 + (y:ℝ)) / (y:ℝ) := by
+      field_simp
+      ring
+    rw [hformsame, le_div_iff₀ hyR]
+    exact hmain
+  have h2 : (1:ℝ) + 1/(y:ℝ) ≤ 2 := by
+    have h4 : (1:ℝ) / y ≤ 1 := by
+      rw [div_le_one (by positivity)]
+      exact_mod_cast hy
+    linarith
+  linarith
+
+end MertensInput
+
+
 /-! ### The remaining core: the deep signed bound
 
 The assembly above reduces the frozen floor to the single signed statement below:
