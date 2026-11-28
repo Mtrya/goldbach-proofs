@@ -2628,6 +2628,59 @@ theorem ramanujan_moment (q : ℕ) (hq : 2 ≤ q) :
   ring
 
 end RamanujanMoment
+
+
+section SincLinear
+
+/-- **First-order (cubic) linearization of the paired-annulus sinc kernel.**
+For `j ≠ 0` the annulus kernel factor
+`sinc(j) = [sin(2πjH) − sin(2πjh)]/(πj)` differs from its `j = 0` value `2(H−h)`
+by at most `(4π²/3)·j²·(H³+h³)`. This is the linear-band estimate that makes the
+even-j main term explicit (regime (a) of `even_part_bound`): on the band
+`2π|j|H ≤ 1/4` the kernel is within `O(j²H³)` of its leading value, so the
+leading term is extracted with the Ramanujan linear-moment identity and the
+remainder is `o(n)`. -/
+theorem sinc_linearization (j : ℤ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) (hj : j ≠ 0) :
+    |((Real.sin (2*Real.pi*(j:ℝ)*H) - Real.sin (2*Real.pi*(j:ℝ)*h)) / (Real.pi*(j:ℝ)))
+      - 2*(H - h)|
+      ≤ (4 * Real.pi^2 / 3) * ((j:ℝ)^2) * (H^3 + h^3) := by
+  have hj0 : (j:ℝ) ≠ 0 := by exact_mod_cast hj
+  have hppi : (0:ℝ) < Real.pi := Real.pi_pos
+  have hH0 : 0 ≤ H := hh.trans hH
+  have hden : (0:ℝ) < Real.pi * abs (j:ℝ) := mul_pos hppi (abs_pos.mpr hj0)
+  have habsden : abs (Real.pi * (j:ℝ)) = Real.pi * abs (j:ℝ) := by
+    rw [abs_mul, abs_of_pos hppi]
+  have hstep : ((Real.sin (2*Real.pi*(j:ℝ)*H) - Real.sin (2*Real.pi*(j:ℝ)*h))
+      / (Real.pi*(j:ℝ))) - 2*(H-h)
+      = ((2*Real.pi*(j:ℝ)*h - Real.sin (2*Real.pi*(j:ℝ)*h))
+         - (2*Real.pi*(j:ℝ)*H - Real.sin (2*Real.pi*(j:ℝ)*H))) / (Real.pi*(j:ℝ)) := by
+    field_simp [hppi.ne, hj0]; ring
+  rw [hstep, abs_div, habsden]
+  refine (div_le_iff₀ hden).mpr ?_
+  rw [← sq_abs (j:ℝ)]
+  have h1 : abs (2*Real.pi*(j:ℝ)*H - Real.sin (2*Real.pi*(j:ℝ)*H))
+      ≤ (2*Real.pi*abs (j:ℝ)*H)^3/6 := by
+    have t := abs_sub_sin_le (2*Real.pi*(j:ℝ)*H)
+    rw [abs_mul, abs_mul, abs_of_pos (mul_pos zero_lt_two Real.pi_pos),
+      abs_of_nonneg hH0] at t
+    exact t
+  have h2 : abs (2*Real.pi*(j:ℝ)*h - Real.sin (2*Real.pi*(j:ℝ)*h))
+      ≤ (2*Real.pi*abs (j:ℝ)*h)^3/6 := by
+    have t := abs_sub_sin_le (2*Real.pi*(j:ℝ)*h)
+    rw [abs_mul, abs_mul, abs_of_pos (mul_pos zero_lt_two Real.pi_pos),
+      abs_of_nonneg hh] at t
+    exact t
+  calc abs ((2*Real.pi*(j:ℝ)*h - Real.sin (2*Real.pi*(j:ℝ)*h))
+        - (2*Real.pi*(j:ℝ)*H - Real.sin (2*Real.pi*(j:ℝ)*H)))
+      ≤ abs (2*Real.pi*(j:ℝ)*h - Real.sin (2*Real.pi*(j:ℝ)*h))
+        + abs (2*Real.pi*(j:ℝ)*H - Real.sin (2*Real.pi*(j:ℝ)*H)) :=
+        abs_sub _ _
+    _ ≤ (2*Real.pi*abs (j:ℝ)*h)^3/6 + (2*Real.pi*abs (j:ℝ)*H)^3/6 :=
+        add_le_add h2 h1
+    _ = (4*Real.pi^2/3)*(abs (j:ℝ))^2*(H^3+h^3) * (Real.pi*abs (j:ℝ)) := by
+        ring
+
+end SincLinear
 /-- Squarefree evaluation of the Ramanujan sum: `c_q(n) = μ(q/(q,n)) · φ((q,n))`. -/
 lemma csum_eq_moebius_totient (q n : ℕ) (hq : 0 < q) (hsq : Squarefree q) :
     csum q n
