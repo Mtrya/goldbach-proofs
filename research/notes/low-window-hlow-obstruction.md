@@ -200,3 +200,24 @@ Rankin 初等光滑数计数可杀「lcm 型 n」的情形。
 **难点集中在第 3 步的熵/递归论证**：文献里没有现成的，不等权问题要求素数特有结构。
 这是多日级形式化工作，风险高。若只求 (ln n)^4 版本会超出预算（预算只有 (ln n)²），
 故必须把熵节省做实。
+
+## 递归恒等式与势能上界落地（2026-11-29，commit 2e28266a）
+
+把低窗和 `S(n,X) := Σ_{k|n, k≤X} (k/φ(k))·(1+ln(X/k))` 的两个结构定理形式化进
+WideRemainderOuterFloor.lean 新 section `LowWindowSum`：
+
+1. **`lowWindowSum_prime_pow_mul`（素数幂递归）**：`p ∤ m` 时
+   S(p^a·m, X) = S(m, X) + (p/(p−1))·Σ_{j<a} S(m, X/p^{j+1})。
+   证明 = 除子分解 (p^a·m).divisors = image((j,k)↦p^j·k) + 单射性 + 内层换元
+   （X/p^j 与 k 的窗移位 + 权乘性 lowWt(p^j·k) = lowWt(p^j)·lowWt(k)）。
+   这是 hlow 任何递归/熵论证的结构核心：hlow 的界可对 Ω(n) 归纳。
+2. **`lowWindowSum_le_two_sqrt`（势能上界）**：S(n,X) ≤ 2√X·Σ_{k|n}√k/φ(k)。
+   逐项用 1+ln t ≤ 2√t（ln u ≤ u−1 于 u=√t）+ √(X/k) = √X/√k。
+   势能 Φ(n) := Σ_{k|n}√k/φ(k) 是乘性函数，素数幂处
+   Φ(p^a) = (1 + √p/(p−1))·(...级数)，最坏点 Φ(2^6·P#14) ≈ 183.8，
+   而目标只允许 ~73 —— **势能路线定量差 4–5×，确认死路**；
+   hlow 必须用熵/Gaussian 尾论证（见「文献侦察」节）。
+
+附注：`Nat.totient_pos` 在本 Mathlib 中存在且为 `0 < n → 0 < φ n` 形式（iff 的 mpr 方向即此）。
+`Finset.sum_le_sum_of_subset_of_nonneg` 的第二个参数形为 `∀ i ∈ t, i ∉ s → 0 ≤ f i`
+（三参 lambda，`hi` 直接是外层集合成员）。
