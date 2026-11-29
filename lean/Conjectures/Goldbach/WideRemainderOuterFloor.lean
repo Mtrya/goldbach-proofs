@@ -3441,9 +3441,9 @@ lemma kernel_norm_sq_eq_sin (n : ℕ) (β : ℝ) (hβ : Real.sin (Real.pi * β) 
   rw [h2, h1, norm_pow, Complex.norm_real, Real.norm_eq_abs, ← abs_pow (Real.sin
     (Real.pi * ((n:ℝ) + 1) * β) / Real.sin (Real.pi * β)) 2, abs_eq_self.mpr (sq_nonneg _)]
 
+set_option maxHeartbeats 8000000 in
 /-- Refinement of the kernel-mass difference away from the origin:
 `M(1/2) - M(b) = cot(πb)/π + O(1/(n·sin²(πb)))`, uniformly for `0 < b ≤ 1/2`. -/
-set_option maxHeartbeats 8000000 in
 lemma kernelMass_complement (n : ℕ) (b : ℝ) (hb0 : 0 < b) (hb : b ≤ 1/2) :
     |(GoldbachExplicitModeledMajor.kernelMass n (1/2) - GoldbachExplicitModeledMajor.kernelMass n b)
       - Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b))|
@@ -7891,6 +7891,125 @@ lemma abs_modelCoeff_le_inv_totient (n q : ℕ) (hq : 0 < q) :
       rw [hμ0]; simp
     rw [hmc, abs_zero]
     exact div_nonneg (by norm_num) (Nat.cast_nonneg _)
+
+/-- `(2:ℝ) ≤ n^(1/3)` for `n ≥ 2^63`. -/
+lemma rpow_third_ge_two (n : ℕ) (hn : 2^63 ≤ n) : (2:ℝ) ≤ (n:ℝ)^(1/3:ℝ) := by
+  have h2 : ((2:ℝ)^63)^(1/3:ℝ) ≤ (n:ℝ)^(1/3:ℝ) :=
+    Real.rpow_le_rpow (by norm_num) (by exact_mod_cast hn) (by norm_num)
+  have h21 : ((2:ℝ)^63)^(1/3:ℝ) = (2:ℝ)^21 := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0:ℝ) ≤ (2:ℝ))]
+    norm_num
+  rw [h21] at h2
+  norm_num at h2
+  exact le_trans (by norm_num) h2
+
+lemma Q1f_ge_half_rpow (n : ℕ) (hn : 2^63 ≤ n) :
+    (n:ℝ)^(1/3:ℝ) / 2 ≤ (Q1f n : ℝ) := by
+  have hx2 := rpow_third_ge_two n hn
+  unfold Q1f
+  by_contra hcon
+  have hlt : (Nat.floor ((n:ℝ)^(1/3:ℝ)) : ℝ) < (n:ℝ)^(1/3:ℝ) / 2 := not_le.mp hcon
+  have hfl : (n:ℝ)^(1/3:ℝ) < (Nat.floor ((n:ℝ)^(1/3:ℝ)) : ℝ) + 1 :=
+    Nat.lt_floor_add_one _
+  linarith
+
+lemma Q1f_pos (n : ℕ) (hn : 2^63 ≤ n) : 0 < Q1f n := by
+  have hx1 : (1:ℝ) ≤ (n:ℝ)^(1/3:ℝ) := le_trans (by norm_num) (rpow_third_ge_two n hn)
+  unfold Q1f
+  exact Nat.floor_pos.mpr hx1
+
+/-- Outer-annulus mass decay: the annulus mass `M(H_q) − M(h_q)` is at most
+`q·n^{5/6}/(2Q)`, from the sinc tail `∫_r^∞ (sin u/u)² ≤ 1/(2r)` at `r = Q·n^{1/6}/(qn)`. -/
+lemma annMassOuter_le_decay (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    annMassOuter n q ≤ (q:ℝ) * (n:ℝ)^(5/6:ℝ) / (2 * Qf n) := by
+  have hn0 : (0:ℕ) < n := by omega
+  have hn1 : (1:ℕ) ≤ n := Nat.succ_le_of_lt hn0
+  have hn0r : (0:ℝ) < (n:ℝ) := by exact_mod_cast hn0
+  have hn1r : (1:ℝ) ≤ (n:ℝ) := by exact_mod_cast hn1
+  have hq0 : (0:ℝ) < (q:ℝ) := by exact_mod_cast hq
+  have hQ0 : (0:ℝ) < Qf n := by exact_mod_cast (Qf_pos n)
+  have h60 : (n:ℝ)^(1/6:ℝ) ≠ 0 := ne_of_gt (Real.rpow_pos_of_pos hn0r _)
+  have hr0 : (0:ℝ) < (Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ)) :=
+    div_pos (mul_pos hQ0 (Real.rpow_pos_of_pos hn0r _)) (mul_pos hq0 hn0r)
+  have hR0 : (0:ℝ) < (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) := by
+    have hH0 : 0 < Hf n := by
+      unfold Hf
+      exact mul_pos (mul_pos (by norm_num : (0:ℕ) < 256) (Q1f_pos n hn)) (Qf_pos n)
+    exact div_pos (by exact_mod_cast hH0) (mul_pos hq0 hn0r)
+  have hr_le : (Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))
+      ≤ (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) := by
+    have hqn : (0:ℝ) ≤ (q:ℝ)*(n:ℝ) := le_of_lt (mul_pos hq0 hn0r)
+    have hnum : (Qf n:ℝ)*(n:ℝ)^(1/6:ℝ) ≤ (Hf n:ℝ) := by
+      have hH : (Hf n:ℝ) = (Qf n:ℝ)*(256*(Q1f n:ℝ)) := by
+        have h6 : (Hf n : ℕ) = 256 * (Q1f n * Qf n : ℕ) := by
+          unfold Hf; ring
+        rw [h6]; push_cast; ring
+      rw [hH]
+      have h2 : (n:ℝ)^(1/6:ℝ) ≤ 256*(Q1f n:ℝ) := by
+        have h3 : (n:ℝ)^(1/6:ℝ) ≤ (n:ℝ)^(1/3:ℝ) :=
+          Real.rpow_le_rpow_of_exponent_le hn1r (by norm_num : (1/6:ℝ) ≤ (1/3:ℝ))
+        have h4 : (n:ℝ)^(1/3:ℝ) ≤ 2*(Q1f n:ℝ) := by
+          have h5 := Q1f_ge_half_rpow n hn
+          linarith
+        linarith
+      exact mul_le_mul_of_nonneg_left h2 hQ0.le
+    exact div_le_div_of_nonneg_right hnum hqn
+  have hk2 : (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) ≤ 1/2 := by
+    have hHn : (Hf n:ℝ) < (n:ℝ)/2 := Hf_lt_half n hn
+    have h1 : (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) ≤ ((n:ℝ)/2)/((q:ℝ)*(n:ℝ)) :=
+      div_le_div_of_nonneg_right hHn.le (le_of_lt (mul_pos hq0 hn0r))
+    have h2 : ((n:ℝ)/2)/((q:ℝ)*(n:ℝ)) = 1/((2:ℝ)*q) := by
+      field_simp [hn0r.ne', hq0.ne']
+    have hq1 : (1:ℝ) ≤ (q:ℝ) := by exact_mod_cast hq
+    have h3 : (1:ℝ)/((2:ℝ)*q) ≤ 1/2 := by
+      rw [div_le_div_iff₀ (mul_pos (by norm_num) hq0) (by norm_num)]
+      linarith
+    linarith [h1, h3]
+  have hdecay := kernelMass_le_decay n _ _ hr0 hr_le hk2
+  have hsplit : annMassOuter n q
+      = GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))
+        - GoldbachExplicitModeledMajor.kernelMass n
+            ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) := rfl
+  rw [hsplit]
+  have h50 : (n:ℝ)^(5/6:ℝ) = (n:ℝ)/(n:ℝ)^(1/6:ℝ) := by
+    have h51 : (5/6:ℝ) = (1:ℝ) - (1/6:ℝ) := by norm_num
+    rw [h51, Real.rpow_sub hn0r, Real.rpow_one]
+  have h2 : 1/(2*((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))))
+      = (q:ℝ)*(n:ℝ)^(5/6:ℝ)/(2*Qf n) := by
+    rw [h50]
+    field_simp [hq0.ne', hn0r.ne', h60, hQ0.ne']
+  linarith [hdecay, h2]
+
+/-- Sharper model-coefficient bound via the Ramanujan sum:
+`|modelCoeff n q| ≤ φ((q,n))/φ(q)²`, refining `abs_modelCoeff_le_inv_totient`. -/
+lemma modelCoeff_abs_le (n q : ℕ) (hq : 0 < q) :
+    |modelCoeff n q| ≤ (Nat.totient (Nat.gcd q n) : ℝ) / (Nat.totient q : ℝ)^2 := by
+  have hφ0 : (0:ℝ) < (Nat.totient q : ℝ) := by exact_mod_cast Nat.totient_pos.mpr hq
+  by_cases hsq : Squarefree q
+  · have hμ1 : ((ArithmeticFunction.moebius q : ℤ) : ℝ)^2 = 1 := by
+      have h := ArithmeticFunction.moebius_sq_eq_one_of_squarefree hsq
+      exact_mod_cast h
+    have hab := abs_csum_re_le_totient_gcd q n hq hsq
+    have hge : (0:ℝ) ≤ 1 / (Nat.totient q : ℝ)^2 := by positivity
+    have h0 : modelCoeff n q
+        = (((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ))^2
+          * (csum q n).re := rfl
+    calc |modelCoeff n q|
+        = |(((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ))^2|
+            * |(csum q n).re| := by rw [h0, abs_mul]
+      _ = 1 / (Nat.totient q : ℝ)^2 * |(csum q n).re| := by
+          rw [div_pow, hμ1,
+            abs_of_pos (div_pos (by norm_num : (0:ℝ) < 1) (pow_pos hφ0 2))]
+      _ ≤ 1 / (Nat.totient q : ℝ)^2 * (Nat.totient (Nat.gcd q n) : ℝ) :=
+          mul_le_mul_of_nonneg_left hab hge
+      _ = (Nat.totient (Nat.gcd q n) : ℝ) / (Nat.totient q : ℝ)^2 := by ring
+  · have hμ0 : (ArithmeticFunction.moebius q : ℤ) = 0 :=
+      ArithmeticFunction.moebius_eq_zero_of_not_squarefree hsq
+    have hmc : modelCoeff n q = 0 := by
+      unfold modelCoeff
+      rw [hμ0]; simp
+    rw [hmc, abs_zero]
+    exact div_nonneg (Nat.cast_nonneg _) (sq_nonneg _)
 
 /-- **High-window model floor.**  The tail of the kernel-collapse model over the
 high moduli `A < q ≤ Q₁` is bounded below by `−(e/50)·n` for a cutoff `A` above
