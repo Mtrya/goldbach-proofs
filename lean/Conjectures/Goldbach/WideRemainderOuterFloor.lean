@@ -8922,3 +8922,708 @@ theorem sum_totient_quotient_le (X : ℕ) :
     _ ≤ (4:ℝ) * (X:ℝ) := by rw [mul_comm]
 
 end TotientSum
+
+/-! ### T(N) = Σ_{m≤N} m/φ(m)² ≤ 36·(1+ln N)：低窗 model floor 的计数核心 -/
+
+section TotientSquareSum
+
+open Nat
+
+
+/-! #### 基础：调和和与 1/n³ 有限和 -/
+
+/-- 调和和 ≤ 1 + ln N。 -/
+theorem tb_harmonic (N : ℕ) :
+    (∑ i ∈ Finset.Icc 1 N, (1:ℝ)/i) ≤ 1 + Real.log N := by
+  have step : ∀ n : ℕ, 1 ≤ n → (∑ i ∈ Finset.Icc 1 n, (1:ℝ)/i) ≤ 1 + Real.log (n:ℝ) →
+      (∑ i ∈ Finset.Icc 1 (n+1), (1:ℝ)/i) ≤ 1 + Real.log ((n+1:ℕ):ℝ) := by
+    intro n hn h
+    have hins : Finset.Icc 1 (n+1) = insert (n+1) (Finset.Icc 1 n) := by
+      ext i; simp only [Finset.mem_Icc, Finset.mem_insert]; omega
+    have hnotmem : (n+1:ℕ) ∉ Finset.Icc 1 n := by simp [Finset.mem_Icc]
+    rw [hins, Finset.sum_insert hnotmem, Nat.cast_add_one]
+    have hkey : (1:ℝ)/(↑n + 1) ≤ Real.log (↑n + 1) - Real.log (n:ℝ) := by
+      have hx : (0:ℝ) < (↑n + 1)/(n:ℝ) := div_pos (by positivity) (by positivity)
+      have h := Real.one_sub_inv_le_log_of_pos hx
+      rw [inv_div] at h
+      have h2 : (1:ℝ) - (n:ℝ)/(↑n + 1) = 1/(↑n + 1) := by field_simp; ring
+      rw [h2] at h
+      rwa [Real.log_div (by positivity) (by positivity)] at h
+    linarith
+  induction N with
+  | zero => simp <;> norm_num
+  | succ k ih =>
+    rcases Nat.eq_zero_or_pos k with h0 | hp
+    · subst h0; simp <;> norm_num
+    · exact step k hp ih
+
+/-- 1/i³ 的有限和 ≤ 3/2（伸缩）。 -/
+theorem tb_sum_inv_cube (K : ℕ) : (∑ i ∈ Finset.Icc 1 K, (1:ℝ)/i^3) ≤ 3/2 := by
+  have step : ∀ n : ℕ, 1 ≤ n → (∑ i ∈ Finset.Icc 1 n, (1:ℝ)/i^3) + 1/(2*(n:ℝ)^2) ≤ 3/2 →
+      (∑ i ∈ Finset.Icc 1 (n+1), (1:ℝ)/i^3) + 1/(2*((n+1:ℕ):ℝ)^2) ≤ 3/2 := by
+    intro n hn h
+    have hins : Finset.Icc 1 (n+1) = insert (n+1) (Finset.Icc 1 n) := by
+      ext i; simp only [Finset.mem_Icc, Finset.mem_insert]; omega
+    have hnotmem : (n+1:ℕ) ∉ Finset.Icc 1 n := by simp [Finset.mem_Icc]
+    rw [hins, Finset.sum_insert hnotmem, Nat.cast_add_one]
+    have hx : (1:ℝ)/(↑n + 1)^3 + 1/(2*(↑n + 1)^2) ≤ 1/(2*(n:ℝ)^2) := by
+      rw [le_div_iff₀ (by positivity : (0:ℝ) < 2*(n:ℝ)^2)]
+      have hcomb : ((1:ℝ)/(↑n + 1)^3 + 1/(2*(↑n + 1)^2)) * (2*(n:ℝ)^2)
+          = ((n:ℝ)^2*(↑n + 3))/(↑n + 1)^3 := by field_simp; ring
+      rw [hcomb]
+      exact (div_le_one (by positivity)).mpr (by nlinarith)
+    linarith
+  have inv : ∀ n : ℕ, 1 ≤ n → (∑ i ∈ Finset.Icc 1 n, (1:ℝ)/i^3) + 1/(2*(n:ℝ)^2) ≤ 3/2 := by
+    intro n
+    induction n with
+    | zero => intro h; exact absurd h (by norm_num)
+    | succ k ih =>
+      intro hk
+      rcases Nat.eq_zero_or_pos k with h0 | hp
+      · subst h0; simp <;> norm_num
+      · exact step k hp (ih hp)
+  by_cases hK : 1 ≤ K
+  · have h := inv K hK
+    have ht : (0:ℝ) ≤ 1/(2*(K:ℝ)^2) := div_nonneg zero_le_one (by positivity)
+    linarith
+  · push_neg at hK
+    have hemp : Finset.Icc 1 K = ∅ := Finset.Icc_eq_empty (by omega)
+    rw [hemp, Finset.sum_empty]
+    norm_num
+
+/-! #### 倍数和的重排 -/
+
+/-- k 的倍数上的和 = k·j 重排。 -/
+theorem tb_sum_multiples (k : ℕ) (hk : 1 ≤ k) (N : ℕ) (F : ℕ → ℝ) :
+    (∑ m ∈ (Finset.Icc 1 N).filter (fun m => k ∣ m), F m)
+      = ∑ j ∈ Finset.Icc 1 (N / k), F (k * j) := by
+  have himage : (Finset.Icc 1 N).filter (fun m => k ∣ m)
+      = Finset.image (fun j => k * j) (Finset.Icc 1 (N / k)) := by
+    apply Finset.ext
+    intro m
+    rw [Finset.mem_filter, Finset.mem_image]
+    simp only [Finset.mem_Icc]
+    constructor
+    · rintro ⟨⟨h1, h2⟩, hkd⟩
+      obtain ⟨c, hc⟩ := hkd
+      have hklem : k ≤ m := Nat.le_of_dvd (by linarith) ⟨c, hc⟩
+      refine ⟨m / k, ⟨Nat.div_pos hklem (by linarith : (0:ℕ) < k), Nat.div_le_div_right h2⟩, ?_⟩
+      rw [Nat.mul_div_cancel' ⟨c, hc⟩]
+    · rintro ⟨j, hjmem, hjm⟩
+      obtain ⟨hj1, hjle⟩ := hjmem
+      rw [← hjm]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · nlinarith
+      · have h1 : j * k ≤ (N / k) * k := Nat.mul_le_mul_right k hjle
+        rw [mul_comm] at h1
+        have h2 : (N / k) * k ≤ N := Nat.div_mul_le_self N k
+        linarith
+      · exact Nat.dvd_mul_right k j
+  rw [himage, Finset.sum_image]
+  intro j _ j' _ h
+  exact Nat.mul_left_cancel (by linarith : 0 < k) h
+
+/-! #### 逐点界：n/φ(n) ≤ 2^ω(n) -/
+
+/-- 乘积单调性（ℝ，非负因子）。 -/
+theorem tb_prod_le_prod {ι} (s : Finset ι) (f g : ι → ℝ)
+    (h0 : ∀ i ∈ s, 0 ≤ f i) (hle : ∀ i ∈ s, f i ≤ g i) : ∏ i ∈ s, f i ≤ ∏ i ∈ s, g i := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s ha ih =>
+    have hga : (0:ℝ) ≤ g a :=
+      le_trans (h0 a (Finset.mem_insert_self a s)) (hle a (Finset.mem_insert_self a s))
+    have h0s : ∀ i ∈ s, 0 ≤ f i := fun i hi => h0 i (Finset.mem_insert_of_mem hi)
+    have hles : ∀ i ∈ s, f i ≤ g i := fun i hi => hle i (Finset.mem_insert_of_mem hi)
+    have hpn : (0:ℝ) ≤ ∏ i ∈ s, f i := Finset.prod_nonneg h0s
+    rw [Finset.prod_insert ha, Finset.prod_insert ha]
+    exact le_trans
+      (mul_le_mul_of_nonneg_right (hle a (Finset.mem_insert_self a s)) hpn)
+      (mul_le_mul_of_nonneg_left (ih h0s hles) hga)
+
+/-- `n/φ(n) ≤ 2^ω(n)`。 -/
+theorem tb_totient_quotient_le_two_pow (j : ℕ) (hj : 0 < j) :
+    (j:ℝ)/(Nat.totient j : ℝ) ≤ 2^(j.primeFactors.card) := by
+  have h := totient_quotient_eq_prod j hj
+  rw [h, ← Finset.prod_const]
+  have hle : ∀ p ∈ j.primeFactors, (p:ℝ)/(p-1) ≤ 2 := by
+    intro p hp
+    have hp2 : 2 ≤ p := (Nat.mem_primeFactors.mp hp).1.two_le
+    have hpR : (2:ℝ) ≤ (p:ℝ) := by exact_mod_cast hp2
+    have hp1 : (0:ℝ) < (p:ℝ) - 1 := by linarith
+    rw [div_le_iff₀ hp1]
+    nlinarith
+  have h0 : ∀ p ∈ j.primeFactors, (0:ℝ) ≤ (p:ℝ)/(p-1) := by
+    intro p hp
+    have hp2 : 2 ≤ p := (Nat.mem_primeFactors.mp hp).1.two_le
+    have hpR : (2:ℝ) ≤ (p:ℝ) := by exact_mod_cast hp2
+    exact div_nonneg (Nat.cast_nonneg p) (by linarith)
+  exact tb_prod_le_prod _ _ _ h0 hle
+
+/-! #### 三个加权和 -/
+
+/-- `Σ_{j≤N} 1/(φ(j)·j) ≤ 4`。 -/
+theorem tb_sum_inv_phi_mul (N : ℕ) :
+    (∑ j ∈ Finset.Icc 1 N, (1:ℝ)/((Nat.totient j : ℝ) * j)) ≤ 4 := by
+  have hpt : ∀ j ∈ Finset.Icc 1 N, (1:ℝ)/((Nat.totient j : ℝ) * j)
+      ≤ 2^(j.primeFactors.card)/((j:ℝ)*(j:ℝ)) := by
+    intro j hj
+    have h1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
+    have hj0 : (j:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hφ0 : (0:ℝ) < Nat.totient j := by
+      exact_mod_cast Nat.totient_pos.mpr (by omega)
+    field_simp
+    have h2 := tb_totient_quotient_le_two_pow j (by omega)
+    rw [div_le_iff₀ hφ0, mul_comm] at h2
+    linarith
+  exact le_trans (Finset.sum_le_sum (fun j hj => hpt j hj)) (sum_two_pow_omega_div_sq_le_four N)
+
+set_option maxHeartbeats 10000000 in
+/-- `Σ_{c≤N} 2^ω(c)/c³ ≤ 9/4`。 -/
+theorem tb_sum_two_pow_omega_div_cube (N : ℕ) :
+    (∑ c ∈ Finset.Icc 1 N, 2^(c.primeFactors.card)/((c:ℝ)^3)) ≤ 9/4 := by
+  have hcard : ∀ c ∈ Finset.Icc 1 N, 2^(c.primeFactors.card)/((c:ℝ)^3)
+      = ∑ d ∈ c.divisors.filter (Squarefree ·), (1:ℝ)/c^3 := by
+    intro c hc
+    have h1 : 1 ≤ c := (Finset.mem_Icc.mp hc).1
+    have hc0 : c ≠ 0 := by omega
+    have h := card_squarefree_divisors c hc0
+    rw [Finset.sum_const, nsmul_eq_mul, h, Nat.cast_pow, mul_one_div] <;> norm_num
+  have hstep1 : (∑ c ∈ Finset.Icc 1 N, 2^(c.primeFactors.card)/((c:ℝ)^3))
+      = ∑ c ∈ Finset.Icc 1 N, ∑ d ∈ c.divisors.filter (Squarefree ·), (1:ℝ)/c^3 :=
+    Finset.sum_congr rfl (fun c hc => hcard c hc)
+  have hstep2 : (∑ c ∈ Finset.Icc 1 N, ∑ d ∈ c.divisors.filter (Squarefree ·), (1:ℝ)/c^3)
+      = ∑ d ∈ (Finset.Icc 1 N).filter (Squarefree ·), ∑ m ∈ Finset.Icc 1 (N/d),
+          (1:ℝ)/((d*m : ℕ):ℝ)^3 :=
+    sum_divisors_squarefree_swap N (fun d c => (1:ℝ)/c^3)
+  have hstep3 : (∑ d ∈ (Finset.Icc 1 N).filter (Squarefree ·),
+      ∑ m ∈ Finset.Icc 1 (N/d), (1:ℝ)/((d*m : ℕ):ℝ)^3)
+      = ∑ d ∈ (Finset.Icc 1 N).filter (Squarefree ·),
+          ∑ m ∈ Finset.Icc 1 (N/d), ((1:ℝ)/d^3) * ((1:ℝ)/m^3) := by
+    refine Finset.sum_congr rfl (fun d hd => ?_)
+    have h1 : 1 ≤ d := (Finset.mem_Icc.mp (Finset.mem_filter.mp hd).1).1
+    have hd0 : (d:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    refine Finset.sum_congr rfl (fun m hm => ?_)
+    have hm1 : 1 ≤ m := (Finset.mem_Icc.mp hm).1
+    have hm0 : (m:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    rw [Nat.cast_mul]
+    field_simp
+  have hstep4 : (∑ d ∈ (Finset.Icc 1 N).filter (Squarefree ·),
+      ∑ m ∈ Finset.Icc 1 (N/d), ((1:ℝ)/d^3) * ((1:ℝ)/m^3)) ≤ ((3:ℝ)/2) * ((3:ℝ)/2) := by
+    have hinner : ∀ d ∈ (Finset.Icc 1 N).filter (Squarefree ·),
+        (∑ m ∈ Finset.Icc 1 (N/d), ((1:ℝ)/d^3) * ((1:ℝ)/m^3)) ≤ ((1:ℝ)/d^3) * ((3:ℝ)/2) := by
+      intro d hd
+      rw [← Finset.mul_sum]
+      exact mul_le_mul_of_nonneg_left (tb_sum_inv_cube (N/d))
+        (div_nonneg zero_le_one (pow_nonneg (Nat.cast_nonneg d) 3))
+    have hsub : (∑ d ∈ (Finset.Icc 1 N).filter (Squarefree ·), (1:ℝ)/d^3)
+        ≤ ∑ d ∈ Finset.Icc 1 N, (1:ℝ)/d^3 :=
+      Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+        (fun d _ _ => div_nonneg zero_le_one (pow_nonneg (Nat.cast_nonneg d) 3))
+    refine le_trans (Finset.sum_le_sum (fun d hd => hinner d hd)) ?_
+    rw [← Finset.sum_mul]
+    exact mul_le_mul_of_nonneg_right (hsub.trans (tb_sum_inv_cube N)) (by norm_num)
+  rw [hstep1, hstep2, hstep3]
+  exact le_trans hstep4 (by norm_num)
+
+/-! #### T(N) = Σ_{m≤N} m/φ(m)² ≤ 36·(1+ln N) -/
+
+/-- `Σ_{j≤X} 1/(j·φ(j)) ≤ 4`（经 `1/(jφj) ≤ 2^ω(j)/j²`）。 -/
+theorem tb_sum_inv_totient_mul_le_four (X : ℕ) :
+    (∑ j ∈ Finset.Icc 1 X, 1/((j:ℝ)*(Nat.totient j : ℝ))) ≤ 4 := by
+  have hpt : ∀ j ∈ Finset.Icc 1 X, 1/((j:ℝ)*(Nat.totient j : ℝ))
+      ≤ 2^(j.primeFactors.card)/((j:ℝ)*(j:ℝ)) := by
+    intro j hj
+    have h1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
+    have hj0 : (0:ℝ) < (j:ℝ) := by positivity
+    have hφ0 : (0:ℝ) < Nat.totient j := by exact_mod_cast Nat.totient_pos.mpr (by omega)
+    have hkey : (j:ℝ) ≤ 2^(j.primeFactors.card) * (Nat.totient j : ℝ) := by
+      have h := tb_totient_quotient_le_two_pow j (by omega)
+      rwa [div_le_iff₀ hφ0] at h
+    rw [div_le_div_iff₀ (mul_pos hj0 hφ0) (mul_pos hj0 hj0)]
+    nlinarith [mul_le_mul_of_nonneg_right hkey (by positivity : (0:ℝ) ≤ (j:ℝ))]
+  exact le_trans (Finset.sum_le_sum hpt) (sum_two_pow_omega_div_sq_le_four X)
+
+/-- 平方自由除子和写成大范围上的指示函数和。 -/
+theorem tb_sum_divsf_indicator {N : ℕ} (m : ℕ) (hm : 1 ≤ m) (hmv : m ≤ N) (g : ℕ → ℝ) :
+    (∑ d ∈ m.divisors.filter (Squarefree ·), g d)
+      = ∑ d ∈ Finset.Icc 1 N, (if d ∣ m ∧ Squarefree d then g d else 0) := by
+  classical
+  have hm0 : m ≠ 0 := by omega
+  have hsub : m.divisors.filter (Squarefree ·) ⊆ Finset.Icc 1 N := by
+    intro d hd
+    have hdm : d ∣ m := (Nat.mem_divisors.mp (Finset.mem_filter.mp hd).1).1
+    have hd0 : d ≠ 0 := by
+      intro h
+      subst h
+      exact hm0 (Nat.eq_zero_of_zero_dvd hdm)
+    exact Finset.mem_Icc.mpr ⟨Nat.succ_le_of_lt (Nat.pos_of_ne_zero hd0),
+      Nat.le_trans (Nat.le_of_dvd (by omega : (0:ℕ) < m) hdm) hmv⟩
+  have hA : (∑ d ∈ m.divisors.filter (Squarefree ·),
+      (if d ∈ m.divisors.filter (Squarefree ·) then g d else 0))
+      = ∑ d ∈ m.divisors.filter (Squarefree ·), g d :=
+    Finset.sum_congr rfl (fun d hd => by rw [if_pos hd])
+  have hB : (∑ d ∈ m.divisors.filter (Squarefree ·),
+      (if d ∈ m.divisors.filter (Squarefree ·) then g d else 0))
+      = ∑ d ∈ Finset.Icc 1 N, (if d ∈ m.divisors.filter (Squarefree ·) then g d else 0) :=
+    Finset.sum_subset hsub (fun d _ hnot => by rw [if_neg (fun h => hnot h)])
+  have hC : (∑ d ∈ Finset.Icc 1 N, (if d ∈ m.divisors.filter (Squarefree ·) then g d else 0))
+      = ∑ d ∈ Finset.Icc 1 N, (if d ∣ m ∧ Squarefree d then g d else 0) :=
+    Finset.sum_congr rfl (fun d _ => by
+      by_cases h : d ∣ m ∧ Squarefree d
+      · have hmem : d ∈ m.divisors.filter (Squarefree ·) :=
+          Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨h.1, hm0⟩, h.2⟩
+        rw [if_pos hmem, if_pos h]
+      · have hnot : ¬(d ∈ m.divisors.filter (Squarefree ·)) := fun hc =>
+          h ⟨(Nat.mem_divisors.mp (Finset.mem_filter.mp hc).1).1, (Finset.mem_filter.mp hc).2⟩
+        rw [if_neg hnot, if_neg h])
+  exact hA.symm.trans (hB.trans hC)
+
+/-- 除子和写成大范围上的指示函数和。 -/
+theorem tb_sum_div_indicator {N : ℕ} (k : ℕ) (hk : 1 ≤ k) (hkv : k ≤ N) (g : ℕ → ℝ) :
+    (∑ c ∈ k.divisors, g c) = ∑ c ∈ Finset.Icc 1 N, (if c ∣ k then g c else 0) := by
+  classical
+  have hk0 : k ≠ 0 := by omega
+  have hsub : k.divisors ⊆ Finset.Icc 1 N := by
+    intro c hc
+    have hck : c ∣ k := (Nat.mem_divisors.mp hc).1
+    have hc0 : c ≠ 0 := by
+      intro h
+      subst h
+      exact absurd (Nat.eq_zero_of_zero_dvd hck) hk0
+    exact Finset.mem_Icc.mpr ⟨Nat.succ_le_of_lt (Nat.pos_of_ne_zero hc0),
+      Nat.le_trans (Nat.le_of_dvd (by omega : (0:ℕ) < k) hck) hkv⟩
+  have hA : (∑ c ∈ k.divisors, (if c ∈ k.divisors then g c else 0))
+      = ∑ c ∈ k.divisors, g c := Finset.sum_congr rfl (fun c hc => by rw [if_pos hc])
+  have hB : (∑ c ∈ k.divisors, (if c ∈ k.divisors then g c else 0))
+      = ∑ c ∈ Finset.Icc 1 N, (if c ∈ k.divisors then g c else 0) :=
+    Finset.sum_subset hsub (fun c _ hnot => by rw [if_neg (fun h => hnot h)])
+  have hC : (∑ c ∈ Finset.Icc 1 N, (if c ∈ k.divisors then g c else 0))
+      = ∑ c ∈ Finset.Icc 1 N, (if c ∣ k then g c else 0) :=
+    Finset.sum_congr rfl (fun c _ => by
+      by_cases h : c ∣ k
+      · have hmem : c ∈ k.divisors := Nat.mem_divisors.mpr ⟨h, hk0⟩
+        rw [if_pos hmem, if_pos h]
+      · have hnot : ¬(c ∈ k.divisors) := fun hc => h (Nat.mem_divisors.mp hc).1
+        rw [if_neg hnot, if_neg h])
+  exact hA.symm.trans (hB.trans hC)
+
+/-- 恒等式 `∑_{d∣m, sqfree} 1/φ(d) = m/φ(m)` 的实数版本。 -/
+theorem tb_sum_inv_totient_eq_real (m : ℕ) (hm : m ≠ 0) :
+    (∑ d ∈ m.divisors.filter (Squarefree ·), (1:ℝ)/(Nat.totient d : ℝ))
+      = (m:ℝ)/(Nat.totient m : ℝ) := by
+  have h := sum_inv_totient_eq m hm
+  have h2 : (((∑ d ∈ m.divisors.filter (Squarefree ·), (1:ℚ)/(Nat.totient d : ℚ)) : ℚ) : ℝ)
+      = (((m:ℚ)/(Nat.totient m : ℚ) : ℚ) : ℝ) := by exact_mod_cast h
+  push_cast [Rat.cast_sum] at h2
+  exact h2
+
+/-- 每个固定 `c` 的内层和 `Σ_{d≤N, c∣d} 1/(d·φ(d)) ≤ 4/(c·φ(c))`。 -/
+theorem tb_inner_cbound (N : ℕ) (c : ℕ) (hc : 1 ≤ c) :
+    (∑ d ∈ (Finset.Icc 1 N).filter (fun d => c ∣ d), 1/((d:ℝ)*(Nat.totient d : ℝ)))
+      ≤ 4/((c:ℝ)*(Nat.totient c : ℝ)) := by
+  have hc0 : (c:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hφc0 : (0:ℝ) < Nat.totient c := by exact_mod_cast Nat.totient_pos.mpr (by omega)
+  rw [tb_sum_multiples c hc N (fun d => 1/((d:ℝ)*(Nat.totient d : ℝ)))]
+  have hpt : ∀ j ∈ Finset.Icc 1 (N/c),
+      1/(((c*j:ℕ):ℝ)*(Nat.totient (c*j) : ℝ))
+        ≤ (1/((c:ℝ)*(Nat.totient c : ℝ))) * (1/((j:ℝ)*(Nat.totient j : ℝ))) := by
+    intro j hj
+    have hj1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
+    have hj0 : (j:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hcast : ((Nat.totient c : ℝ)*(Nat.totient j : ℝ)) ≤ (Nat.totient (c*j) : ℝ) := by
+      exact_mod_cast Nat.totient_super_multiplicative c j
+    have hkey : ((c:ℝ)*(Nat.totient c : ℝ))*((j:ℝ)*(Nat.totient j : ℝ))
+        ≤ ((c*j:ℕ):ℝ)*(Nat.totient (c*j) : ℝ) := by
+      calc ((c:ℝ)*(Nat.totient c : ℝ))*((j:ℝ)*(Nat.totient j : ℝ))
+          = ((c:ℝ)*(j:ℝ))*((Nat.totient c : ℝ)*(Nat.totient j : ℝ)) := by ring
+        _ ≤ ((c:ℝ)*(j:ℝ))*(Nat.totient (c*j) : ℝ) := by
+            exact mul_le_mul_of_nonneg_left hcast (by positivity)
+        _ = ((c*j:ℕ):ℝ)*(Nat.totient (c*j) : ℝ) := by rw [Nat.cast_mul]
+    have hden1 : (0:ℝ) < ((c*j:ℕ):ℝ)*(Nat.totient (c*j) : ℝ) := by positivity
+    have hden2 : (0:ℝ) < ((c:ℝ)*(Nat.totient c : ℝ))*((j:ℝ)*(Nat.totient j : ℝ)) := by
+      positivity
+    have hconv : (1/((c:ℝ)*(Nat.totient c : ℝ))) * (1/((j:ℝ)*(Nat.totient j : ℝ)))
+        = 1/(((c:ℝ)*(Nat.totient c : ℝ))*((j:ℝ)*(Nat.totient j : ℝ))) := by
+      field_simp
+    rw [hconv, div_le_div_iff₀ hden1 hden2, one_mul, one_mul]
+    exact hkey
+  calc (∑ j ∈ Finset.Icc 1 (N/c), 1/(((c*j:ℕ):ℝ)*(Nat.totient (c*j) : ℝ)))
+      ≤ (1/((c:ℝ)*(Nat.totient c : ℝ))) *
+          ∑ j ∈ Finset.Icc 1 (N/c), 1/((j:ℝ)*(Nat.totient j : ℝ)) := by
+        rw [Finset.mul_sum]
+        exact Finset.sum_le_sum (fun j hj => hpt j hj)
+    _ ≤ (1/((c:ℝ)*(Nat.totient c : ℝ))) * 4 := by
+        exact mul_le_mul_of_nonneg_left (tb_sum_inv_totient_mul_le_four (N/c)) (by positivity)
+    _ = 4/((c:ℝ)*(Nat.totient c : ℝ)) := by field_simp
+
+set_option maxHeartbeats 10000000 in
+/-- **核心计数**：`Σ_{d,e≤N} 1/(lcm(d,e)·φ(d)·φ(e)) ≤ 36`。 -/
+theorem tb_lcm_totient_sum_le (N : ℕ) :
+    (∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+        1/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))) ≤ 36 := by
+  classical
+  by_cases hN1 : 1 ≤ N
+  case neg =>
+    have hN0 : N = 0 := by omega
+    subst hN0
+    simp
+  ·
+    -- 0. 逐点：1/lcm = gcd/(d·e)
+    have hgcd : ∀ d ∈ Finset.Icc 1 N, ∀ e ∈ Finset.Icc 1 N,
+        1/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))
+          = ((Nat.gcd d e : ℝ))/(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+      intro d hd e he
+      have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+      have he1 : 1 ≤ e := (Finset.mem_Icc.mp he).1
+      have hgl : ((Nat.gcd d e : ℝ)*(Nat.lcm d e : ℝ)) = (d:ℝ)*(e:ℝ) := by
+        exact_mod_cast Nat.gcd_mul_lcm d e
+      have hφd0 : (Nat.totient d : ℝ) ≠ 0 := by
+        have h : (0:ℕ) < d := by omega
+        exact_mod_cast ne_of_gt (Nat.totient_pos.mpr h)
+      have hφe0 : (Nat.totient e : ℝ) ≠ 0 := by
+        have h : (0:ℕ) < e := by omega
+        exact_mod_cast ne_of_gt (Nat.totient_pos.mpr h)
+      have hlc0 : (Nat.lcm d e : ℝ) ≠ 0 := by
+        have h : (0:ℕ) < Nat.lcm d e := Nat.lcm_pos (by omega) (by omega)
+        exact_mod_cast ne_of_gt h
+      have hgc0 : (Nat.gcd d e : ℝ) ≠ 0 := by
+        have hgd : Nat.gcd d e ∣ d := Nat.gcd_dvd_left d e
+        have hne : ¬(Nat.gcd d e = 0) := by
+          intro h0
+          exact absurd (Nat.eq_zero_of_zero_dvd (h0 ▸ hgd)) (by omega)
+        exact Nat.cast_ne_zero.mpr hne
+      have hs1 : (1:ℝ)/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))
+          = (1/(Nat.lcm d e : ℝ)) * (1/((Nat.totient d : ℝ)*(Nat.totient e : ℝ))) := by
+        field_simp
+      have hs2 : (1:ℝ)/(Nat.lcm d e : ℝ) = (Nat.gcd d e : ℝ)/((d:ℝ)*(e:ℝ)) := by
+        rw [← hgl]
+        field_simp
+      have hs3 : ((Nat.gcd d e : ℝ))/(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))
+          = ((Nat.gcd d e : ℝ)/((d:ℝ)*(e:ℝ))) * (1/((Nat.totient d : ℝ)*(Nat.totient e : ℝ))) := by
+        field_simp
+      rw [hs1, hs2, hs3]
+    -- 1. gcd(d,e) = Σ_{c≤N} [c∣d][c∣e]·φ(c)
+    have hgcdsum : ∀ d ∈ Finset.Icc 1 N, ∀ e ∈ Finset.Icc 1 N,
+        (Nat.gcd d e : ℝ)
+          = ∑ c ∈ Finset.Icc 1 N, (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0) := by
+      intro d hd e he
+      have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+      have hgd : Nat.gcd d e ∣ d := Nat.gcd_dvd_left d e
+      have hgd1 : 1 ≤ Nat.gcd d e := by
+        by_contra h
+        have h0 : Nat.gcd d e = 0 := by omega
+        exact absurd (Nat.eq_zero_of_zero_dvd (h0 ▸ hgd)) (by omega)
+      have hgdN : Nat.gcd d e ≤ N := Nat.le_trans
+        (Nat.le_of_dvd (by omega) hgd) (Finset.mem_Icc.mp hd).2
+      have h0 : (Nat.gcd d e : ℝ) = ∑ c ∈ (Nat.gcd d e).divisors, (Nat.totient c : ℝ) := by
+        exact_mod_cast (Nat.sum_totient (Nat.gcd d e)).symm
+      rw [h0, tb_sum_div_indicator (Nat.gcd d e) hgd1 hgdN (fun c => (Nat.totient c : ℝ))]
+      refine Finset.sum_congr rfl (fun c _ => ?_)
+      by_cases hc : c ∣ d ∧ c ∣ e
+      · rw [if_pos hc, if_pos (Nat.dvd_gcd_iff.mpr hc)]
+      · rw [if_neg (fun hcc => hc (Nat.dvd_gcd_iff.mp hcc)), if_neg (fun hcc => hc hcc)]
+    -- 2. 逐 c 分解
+    have hcstep : ∀ c ∈ Finset.Icc 1 N,
+        (∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0)
+              /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)))
+        = (Nat.totient c : ℝ) * (∑ d ∈ (Finset.Icc 1 N).filter (fun d => c ∣ d),
+              1/((d:ℝ)*(Nat.totient d : ℝ)))^2 := by
+      intro c hc
+      have hc1 : 1 ≤ c := (Finset.mem_Icc.mp hc).1
+      have hinner : ∀ d ∈ Finset.Icc 1 N,
+          (∑ e ∈ Finset.Icc 1 N,
+              (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0)
+                /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)))
+          = (if c ∣ d then (∑ e ∈ (Finset.Icc 1 N).filter (fun e => c ∣ e),
+                1/((e:ℝ)*(Nat.totient e : ℝ)))
+                * ((Nat.totient c : ℝ)/((d:ℝ)*(Nat.totient d : ℝ))) else 0) := by
+        intro d hd
+        have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+        have hd0 : (d:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+        have hφd0 : (Nat.totient d : ℝ) ≠ 0 := by
+          have h : (0:ℕ) < d := by omega
+          exact_mod_cast ne_of_gt (Nat.totient_pos.mpr h)
+        by_cases hcd : c ∣ d
+        · rw [if_pos hcd]
+          have hconv : ∀ e : ℕ, (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0)
+                /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))
+              = (if c ∣ e then (Nat.totient c : ℝ)
+                    /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) else 0) := by
+            intro e
+            by_cases hce : c ∣ e
+            · rw [if_pos (And.intro hcd hce), if_pos hce]
+            · rw [if_neg (fun h3 => hce h3.2), if_neg hce, zero_div]
+          have hpt2 : ∀ e : ℕ, (Nat.totient c : ℝ)
+                /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))
+              = ((Nat.totient c : ℝ)/((d:ℝ)*(Nat.totient d : ℝ))) *
+                  (1/((e:ℝ)*(Nat.totient e : ℝ))) := by
+            intro e
+            by_cases he0 : e = 0
+            · subst he0
+              simp
+            · field_simp
+          rw [Finset.sum_congr rfl (fun e _ => hconv e), ← Finset.sum_filter
+            (fun e => c ∣ e)
+              (fun e => (Nat.totient c : ℝ)/(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))),
+            Finset.sum_congr rfl (fun e _ => hpt2 e), ← Finset.mul_sum,
+            mul_comm ((Nat.totient c : ℝ)/((d:ℝ)*(Nat.totient d : ℝ)))
+              (∑ e ∈ (Finset.Icc 1 N).filter (fun e => c ∣ e), 1/((e:ℝ)*(Nat.totient e : ℝ)))]
+        · rw [if_neg hcd]
+          refine Finset.sum_eq_zero (fun e he => ?_)
+          by_cases hce : c ∣ e
+          · rw [if_neg (fun h3 => hcd h3.1), zero_div]
+          · rw [if_neg (fun h3 => hcd h3.1), zero_div]
+      rw [Finset.sum_congr rfl (fun d hd => hinner d hd), ← Finset.sum_filter
+        (fun d => c ∣ d) (fun d => (∑ e ∈ (Finset.Icc 1 N).filter (fun e => c ∣ e),
+            1/((e:ℝ)*(Nat.totient e : ℝ))) * ((Nat.totient c : ℝ)/((d:ℝ)*(Nat.totient d : ℝ)))),
+        ← Finset.mul_sum]
+      have hpt3 : ∀ d : ℕ, ((Nat.totient c : ℝ)/((d:ℝ)*(Nat.totient d : ℝ)))
+            = (Nat.totient c : ℝ) * (1/((d:ℝ)*(Nat.totient d : ℝ))) := by
+        intro d
+        by_cases hd0 : d = 0
+        · subst hd0
+          simp
+        · field_simp
+      simp only [hpt3]
+      rw [← Finset.mul_sum]
+      ring
+    -- 3. 主链
+    calc (∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            1/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)))
+        = ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            ((Nat.gcd d e : ℝ))/(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          refine Finset.sum_congr rfl (fun d hd => Finset.sum_congr rfl (fun e he => ?_))
+          exact hgcd d hd e he
+      _ = ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            ∑ c ∈ Finset.Icc 1 N,
+              (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0)
+                /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          refine Finset.sum_congr rfl (fun d hd => Finset.sum_congr rfl (fun e he => ?_))
+          rw [hgcdsum d hd e he, Finset.sum_div]
+      _ = ∑ c ∈ Finset.Icc 1 N, ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (if c ∣ d ∧ c ∣ e then (Nat.totient c : ℝ) else 0)
+              /(((d:ℝ)*(e:ℝ))*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          refine (Finset.sum_congr rfl (fun d _ => Finset.sum_comm)).trans Finset.sum_comm
+      _ = ∑ c ∈ Finset.Icc 1 N, (Nat.totient c : ℝ) *
+            (∑ d ∈ (Finset.Icc 1 N).filter (fun d => c ∣ d),
+                1/((d:ℝ)*(Nat.totient d : ℝ)))^2 := by
+          refine Finset.sum_congr rfl (fun c hc => hcstep c hc)
+      _ ≤ ∑ c ∈ Finset.Icc 1 N, (Nat.totient c : ℝ) *
+            (4/((c:ℝ)*(Nat.totient c : ℝ)))^2 := by
+          refine Finset.sum_le_sum (fun c hc => ?_)
+          have hc1 : 1 ≤ c := (Finset.mem_Icc.mp hc).1
+          have hS := tb_inner_cbound N c hc1
+          have hs0 : (0:ℝ) ≤ (∑ d ∈ (Finset.Icc 1 N).filter (fun d => c ∣ d),
+                1/((d:ℝ)*(Nat.totient d : ℝ))) := by
+            refine Finset.sum_nonneg (fun d hd => ?_)
+            positivity
+          have hB0 : (0:ℝ) ≤ 4/((c:ℝ)*(Nat.totient c : ℝ)) := by
+            refine div_nonneg (by norm_num) (mul_nonneg (Nat.cast_nonneg c) ?_)
+            exact Nat.cast_nonneg (Nat.totient c)
+          have hSS : (∑ d ∈ (Finset.Icc 1 N).filter (fun d => c ∣ d),
+                1/((d:ℝ)*(Nat.totient d : ℝ)))^2
+              ≤ (4/((c:ℝ)*(Nat.totient c : ℝ)))^2 := by
+            rw [pow_two, pow_two]
+            exact le_trans (mul_le_mul_of_nonneg_right hS hs0)
+              (mul_le_mul_of_nonneg_left hS hB0)
+          have hφpos : (0:ℝ) < Nat.totient c := by
+            exact_mod_cast Nat.totient_pos.mpr (by omega)
+          exact mul_le_mul_of_nonneg_left hSS (le_of_lt hφpos)
+      _ = 16 * ∑ c ∈ Finset.Icc 1 N, 1/(((c:ℝ)^2)*(Nat.totient c : ℝ)) := by
+          have hpt : ∀ c ∈ Finset.Icc 1 N, (Nat.totient c : ℝ) *
+              (4/((c:ℝ)*(Nat.totient c : ℝ)))^2
+              = 16 * (1/(((c:ℝ)^2)*(Nat.totient c : ℝ))) := by
+            intro c hc
+            have hc1 : 1 ≤ c := (Finset.mem_Icc.mp hc).1
+            have hφc0 : (0:ℝ) < Nat.totient c := by
+              exact_mod_cast Nat.totient_pos.mpr (by omega)
+            have hc0 : (0:ℝ) < (c:ℝ) := Nat.cast_pos.mpr (by omega)
+            field_simp
+            try ring
+          rw [Finset.mul_sum, Finset.sum_congr rfl (fun c hc => hpt c hc)]
+      _ ≤ 16 * ∑ c ∈ Finset.Icc 1 N, 2^(c.primeFactors.card)/((c:ℝ)^3) := by
+          refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun c hc => ?_)) (by norm_num)
+          have hc1 : 1 ≤ c := (Finset.mem_Icc.mp hc).1
+          have hφc0 : (0:ℝ) < Nat.totient c := by
+            exact_mod_cast Nat.totient_pos.mpr (by omega)
+          have hc0 : (0:ℝ) < (c:ℝ) := Nat.cast_pos.mpr (by omega)
+          have hq := tb_totient_quotient_le_two_pow c (by omega)
+          have hkey : (c:ℝ) ≤ 2^(c.primeFactors.card) * (Nat.totient c : ℝ) := by
+            rwa [div_le_iff₀ hφc0] at hq
+          have hb : (0:ℝ) < ((c:ℝ)^2)*(Nat.totient c : ℝ) :=
+            mul_pos (pow_pos hc0 2) hφc0
+          have hd : (0:ℝ) < (c:ℝ)^3 := pow_pos hc0 3
+          rw [div_le_div_iff₀ hb hd, one_mul]
+          calc (c:ℝ)^3 = ((c:ℝ)^2)*(c:ℝ) := by ring
+            _ ≤ ((c:ℝ)^2)*(2^(c.primeFactors.card)*(Nat.totient c : ℝ)) := by
+                exact mul_le_mul_of_nonneg_left hkey (sq_nonneg (c:ℝ))
+            _ = 2^(c.primeFactors.card)*(((c:ℝ)^2)*(Nat.totient c : ℝ)) := by ring
+      _ ≤ 16 * (9/4) := by
+          exact mul_le_mul_of_nonneg_left (tb_sum_two_pow_omega_div_cube N) (by norm_num)
+      _ = 36 := by norm_num
+
+set_option maxHeartbeats 10000000 in
+/-- **主定理**：`T(N) = Σ_{m≤N} m/φ(m)² ≤ 36·(1+ln N)`。 -/
+theorem tb_sum_totient_sq_le (N : ℕ) :
+    (∑ m ∈ Finset.Icc 1 N, (m:ℝ)/((Nat.totient m : ℝ)^2)) ≤ 36 * (1 + Real.log N) := by
+  classical
+  by_cases hN1 : 1 ≤ N
+  case neg =>
+    have hN0 : N = 0 := by omega
+    subst hN0
+    have hE : Finset.Icc 1 0 = ∅ := Finset.Icc_eq_empty (by omega)
+    rw [hE, Finset.sum_empty]
+    norm_num [Real.log_zero]
+  ·
+    -- 0. 逐点恒等式：m/φ(m)² = (1/m)·(Σ_{d∣m, sqfree} 1/φ(d))²
+    have hpt : ∀ m ∈ Finset.Icc 1 N, (m:ℝ)/((Nat.totient m : ℝ)^2)
+        = (1/(m:ℝ)) * ((∑ d ∈ m.divisors.filter (Squarefree ·), (1:ℝ)/(Nat.totient d : ℝ))^2) := by
+      intro m hm
+      have hm1 : 1 ≤ m := (Finset.mem_Icc.mp hm).1
+      have hm0 : m ≠ 0 := by omega
+      have hm0r : (m:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm0
+      have hφ0 : (Nat.totient m : ℝ) ≠ 0 := by
+        exact_mod_cast ne_of_gt (Nat.totient_pos.mpr (by omega))
+      rw [tb_sum_inv_totient_eq_real m hm0]
+      field_simp
+    -- 1. 平方展开 + 双重指示函数化（乘积形式）
+    have hind : ∀ m ∈ Finset.Icc 1 N,
+        (1/(m:ℝ)) * ((∑ d ∈ m.divisors.filter (Squarefree ·), (1:ℝ)/(Nat.totient d : ℝ))^2)
+        = ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)) := by
+      intro m hm
+      have hm1 : 1 ≤ m := (Finset.mem_Icc.mp hm).1
+      have hmN : m ≤ N := (Finset.mem_Icc.mp hm).2
+      have hu : (∑ d ∈ m.divisors.filter (Squarefree ·), (1:ℝ)/(Nat.totient d : ℝ))
+          = ∑ d ∈ Finset.Icc 1 N, (if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) :=
+        tb_sum_divsf_indicator m hm1 hmN (fun d => (1:ℝ)/(Nat.totient d : ℝ))
+      rw [hu, pow_two, Finset.sum_mul_sum]
+      simp only [Finset.mul_sum]
+    -- 2. 内层和：固定 d,e，对 m 求和 ≤ (1+ln N)/(lcm·φd·φe)
+    have hinner : ∀ d ∈ Finset.Icc 1 N, ∀ e ∈ Finset.Icc 1 N,
+        (∑ m ∈ Finset.Icc 1 N, (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)))
+          ≤ (1+Real.log N) / ((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+      intro d hd e he
+      have hd1 : 1 ≤ d := (Finset.mem_Icc.mp hd).1
+      have he1 : 1 ≤ e := (Finset.mem_Icc.mp he).1
+      have hlc1 : 1 ≤ Nat.lcm d e := by
+        have h := Nat.lcm_pos (by omega : (0:ℕ) < d) (by omega : (0:ℕ) < e)
+        omega
+      have hlcpos : (0:ℝ) < Nat.lcm d e := by
+        exact_mod_cast Nat.lcm_pos (by omega : (0:ℕ) < d) (by omega : (0:ℕ) < e)
+      have hφdpos : (0:ℝ) < Nat.totient d := by exact_mod_cast Nat.totient_pos.mpr (by omega)
+      have hφepos : (0:ℝ) < Nat.totient e := by exact_mod_cast Nat.totient_pos.mpr (by omega)
+      have hlc0 : (Nat.lcm d e : ℝ) ≠ 0 := ne_of_gt hlcpos
+      have hφd0 : (Nat.totient d : ℝ) ≠ 0 := ne_of_gt hφdpos
+      have hφe0 : (Nat.totient e : ℝ) ≠ 0 := ne_of_gt hφepos
+      have hdenpos : (0:ℝ) < (Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ) :=
+        mul_pos (mul_pos hlcpos hφdpos) hφepos
+      by_cases hsf : Squarefree d ∧ Squarefree e
+      · -- 正情形：化为 lcm 倍数上的调和和
+        have hpt2 : ∀ m : ℕ, (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0))
+            = (if d ∣ m ∧ e ∣ m then (1/(m:ℝ)) *
+                (((1:ℝ)/(Nat.totient d : ℝ)) * ((1:ℝ)/(Nat.totient e : ℝ))) else 0) := by
+          intro m
+          by_cases hdm : d ∣ m <;> by_cases hem : e ∣ m <;> simp [hdm, hem, hsf.1, hsf.2]
+        rw [Finset.sum_congr rfl (fun m _ => hpt2 m), ← Finset.sum_filter, ← Finset.sum_mul]
+        have hfil : (Finset.Icc 1 N).filter (fun m => d ∣ m ∧ e ∣ m)
+            = (Finset.Icc 1 N).filter (fun m => Nat.lcm d e ∣ m) := by
+          refine Finset.filter_congr (fun m _ => ?_)
+          constructor
+          · intro h; exact Nat.lcm_dvd h.1 h.2
+          · intro h
+            exact ⟨Nat.dvd_trans (Nat.dvd_lcm_left d e) h, Nat.dvd_trans (Nat.dvd_lcm_right d e) h⟩
+        rw [hfil, tb_sum_multiples (Nat.lcm d e) hlc1 N (fun m => 1/(m:ℝ))]
+        have hsplit2 : (∑ j ∈ Finset.Icc 1 (N / Nat.lcm d e), 1/((Nat.lcm d e * j : ℕ):ℝ))
+            = (1/(Nat.lcm d e : ℝ)) * (∑ j ∈ Finset.Icc 1 (N / Nat.lcm d e), (1:ℝ)/j) := by
+          have hpt3 : ∀ j ∈ Finset.Icc 1 (N / Nat.lcm d e),
+              1/((Nat.lcm d e * j : ℕ):ℝ) = (1/(Nat.lcm d e : ℝ)) * ((1:ℝ)/j) := by
+            intro j hj
+            have hj1 : 1 ≤ j := (Finset.mem_Icc.mp hj).1
+            have hj0 : (j:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+            rw [Nat.cast_mul]
+            field_simp
+          rw [Finset.sum_congr rfl (fun j hj => hpt3 j hj), ← Finset.mul_sum]
+        rw [hsplit2]
+        have hc : ((1:ℝ)/(Nat.totient d : ℝ)) * ((1:ℝ)/(Nat.totient e : ℝ))
+            = 1/((Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by field_simp
+        rw [hc]
+        have hH : (∑ j ∈ Finset.Icc 1 (N / Nat.lcm d e), (1:ℝ)/j) ≤ 1 + Real.log N := by
+          rcases Nat.eq_zero_or_pos (N / Nat.lcm d e) with h0 | hp
+          · rw [h0]
+            have hz : Finset.Icc 1 0 = ∅ := Finset.Icc_eq_empty (by omega)
+            rw [hz, Finset.sum_empty]
+            have hln : (0:ℝ) ≤ Real.log N := Real.log_nonneg (by exact_mod_cast hN1)
+            linarith
+          · have h1 := tb_harmonic (N / Nat.lcm d e)
+            have hdivle : ((N / Nat.lcm d e : ℕ):ℝ) ≤ (N:ℝ) := by
+              exact_mod_cast Nat.div_le_self N (Nat.lcm d e)
+            have hlogle : Real.log ((N / Nat.lcm d e : ℕ):ℝ) ≤ Real.log N := by
+              exact Real.log_le_log (by exact_mod_cast hp) hdivle
+            linarith
+        have hre : ((1:ℝ)/(Nat.lcm d e : ℝ) * (∑ j ∈ Finset.Icc 1 (N / Nat.lcm d e), (1:ℝ)/j))
+              * (1/((Nat.totient d : ℝ)*(Nat.totient e : ℝ)))
+            = (∑ j ∈ Finset.Icc 1 (N / Nat.lcm d e), (1:ℝ)/j)
+              / ((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          field_simp
+        rw [hre]
+        exact (div_le_div_iff₀ hdenpos hdenpos).mpr
+          (mul_le_mul_of_nonneg_right hH (le_of_lt hdenpos))
+      · -- hsf 失败：每项为 0
+        have hzero : ∀ m : ℕ, (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)) = 0 := by
+          intro m
+          by_cases h1 : d ∣ m ∧ Squarefree d
+          · rcases not_and_or.mp hsf with h | h
+            · exact absurd h1.2 h
+            · rw [if_pos h1, if_neg (fun hc => h hc.2)]
+              ring
+          · rw [if_neg h1]
+            ring
+        rw [Finset.sum_congr rfl (fun m _ => hzero m), Finset.sum_const_zero]
+        have hln : (0:ℝ) ≤ Real.log N := Real.log_nonneg (by exact_mod_cast hN1)
+        exact div_nonneg (by linarith) (le_of_lt hdenpos)
+    -- 3. 主链：换序 + 内层界 + 36 界
+    calc (∑ m ∈ Finset.Icc 1 N, (m:ℝ)/((Nat.totient m : ℝ)^2))
+        = ∑ m ∈ Finset.Icc 1 N, (1/(m:ℝ)) * ((∑ d ∈ m.divisors.filter (Squarefree ·),
+              (1:ℝ)/(Nat.totient d : ℝ))^2) := by
+          exact Finset.sum_congr rfl (fun m hm => hpt m hm)
+      _ = ∑ m ∈ Finset.Icc 1 N, ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)) := by
+          exact Finset.sum_congr rfl (fun m hm => hind m hm)
+      _ = ∑ d ∈ Finset.Icc 1 N, ∑ m ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)) := by
+          exact Finset.sum_comm
+      _ = ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N, ∑ m ∈ Finset.Icc 1 N,
+            (1/(m:ℝ)) * ((if d ∣ m ∧ Squarefree d then (1:ℝ)/(Nat.totient d : ℝ) else 0) *
+              (if e ∣ m ∧ Squarefree e then (1:ℝ)/(Nat.totient e : ℝ) else 0)) := by
+          refine Finset.sum_congr rfl (fun d _ => Finset.sum_comm)
+      _ ≤ ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            (1+Real.log N) / ((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          refine Finset.sum_le_sum (fun d hd => Finset.sum_le_sum (fun e he => ?_))
+          exact hinner d hd e he
+      _ = (1+Real.log N) * ∑ d ∈ Finset.Icc 1 N, ∑ e ∈ Finset.Icc 1 N,
+            1/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)) := by
+          have hterm : ∀ d e : ℕ, ((1+Real.log N)
+                / ((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ)))
+              = (1+Real.log N) * (1/((Nat.lcm d e : ℝ)*(Nat.totient d : ℝ)*(Nat.totient e : ℝ))) := by
+            intro d e
+            rw [mul_one_div]
+          rw [Finset.sum_congr rfl (fun d _ => Finset.sum_congr rfl (fun e _ => hterm d e))]
+          simp only [Finset.mul_sum]
+      _ ≤ (1+Real.log N) * 36 := by
+          have hln0 : (0:ℝ) ≤ 1 + Real.log N := by
+            have h := Real.log_nonneg (show (1:ℝ) ≤ N by exact_mod_cast hN1)
+            linarith
+          exact mul_le_mul_of_nonneg_left (tb_lcm_totient_sum_le N) hln0
+      _ = 36 * (1 + Real.log N) := by ring
+
+end TotientSquareSum
