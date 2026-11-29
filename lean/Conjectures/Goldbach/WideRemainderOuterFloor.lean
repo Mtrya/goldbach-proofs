@@ -9865,3 +9865,146 @@ theorem sum_div_totient_eq_prod_general (n : ℕ) (hn : n ≠ 0) :
   rw [← Fdiv_apply, h1, h2]
 
 end DivisorSumTotientGeneral
+
+section DivisorPairing
+
+open Nat
+
+/-! ### 除子配对：τ(n) ≤ 2·#{d | n : d² ≤ n}
+
+Sawin 型除子计数纲领的第 1 步。对合 `d ↦ n/d` 把 `n.divisors` 中 `d² < n` 的
+除子与 `n/d > √n` 的除子一一对应，故两半数量相等，从而
+`τ(n) = #{d² < n} + #{d² > n} + #{d² = n} ≤ 2·#{d² ≤ n}`。
+这是把除子计数归约到小除子计数的基础配对工具。 -/
+
+theorem tau_le_two_mul_sqrt_count (n : ℕ) (hn : n ≠ 0) :
+    n.divisors.card ≤ 2 * (n.divisors.filter (fun d => d * d ≤ n)).card := by
+  classical
+  set D : Finset ℕ := n.divisors with hDdef
+  have hnpos : 0 < n := Nat.pos_of_ne_zero hn
+  -- membership helpers
+  have hDmem : ∀ d, d ∈ D ↔ (d ∣ n ∧ 0 < d) := by
+    intro d
+    rw [hDdef, Nat.mem_divisors]
+    exact ⟨fun h => ⟨h.1, Nat.pos_of_dvd_of_pos h.1 hnpos⟩, fun h => ⟨h.1, hn⟩⟩
+  have hinD : ∀ d ∈ D, n / d ∈ D := by
+    intro d hd
+    have hdvd : d ∣ n := ((hDmem d).mp hd).1
+    have hdpos : 0 < d := ((hDmem d).mp hd).2
+    have h1 : n / d * d = n := Nat.div_mul_cancel hdvd
+    have hposnd : 0 < n / d := Nat.div_pos (Nat.le_of_dvd hnpos hdvd) hdpos
+    exact (hDmem (n / d)).mpr ⟨⟨d, h1.symm⟩, hposnd⟩
+  have hmul : ∀ d ∈ D, d * (n / d) = n := by
+    intro d hd
+    have h1 : n / d * d = n := Nat.div_mul_cancel (((hDmem d).mp hd).1)
+    rw [Nat.mul_comm d (n / d)]
+    exact h1
+  have hself : ∀ d ∈ D, n / (n / d) = d := by
+    intro d hd
+    have h2 : d * (n / d) = n := hmul d hd
+    have hposnd : 0 < n / d := ((hDmem (n / d)).mp (hinD d hd)).2
+    exact Nat.div_eq_of_eq_mul_left hposnd h2.symm
+  -- key equivalences
+  have hlt : ∀ d ∈ D, d * d < n ↔ d < n / d := by
+    intro d hd
+    have hpos : 0 < d := ((hDmem d).mp hd).2
+    have hm : d * (n / d) = n := hmul d hd
+    constructor
+    · intro h
+      have h2 : d * d < d * (n / d) := by rw [hm]; exact h
+      rwa [Nat.mul_lt_mul_left hpos] at h2
+    · intro h
+      have h2 : d * d < d * (n / d) := (Nat.mul_lt_mul_left hpos).mpr h
+      rwa [hm] at h2
+  have hgt : ∀ d ∈ D, n < d * d ↔ n / d < d := by
+    intro d hd
+    have hpos : 0 < d := ((hDmem d).mp hd).2
+    have hm : d * (n / d) = n := hmul d hd
+    constructor
+    · intro h
+      have h2 : d * (n / d) < d * d := by rw [hm]; exact h
+      rwa [Nat.mul_lt_mul_left hpos] at h2
+    · intro h
+      have h2 : d * (n / d) < d * d := (Nat.mul_lt_mul_left hpos).mpr h
+      rw [hm] at h2
+      exact h2
+  set L : Finset ℕ := D.filter (fun d => d * d < n) with hLdef
+  set U : Finset ℕ := D.filter (fun d => n < d * d) with hUdef
+  set T : Finset ℕ := D.filter (fun d => d * d ≤ n) with hTdef
+  have hLmem : ∀ d, d ∈ L ↔ (d ∈ D ∧ d * d < n) := by
+    intro d; simp only [hLdef, Finset.mem_filter]
+  have hUmem : ∀ d, d ∈ U ↔ (d ∈ D ∧ n < d * d) := by
+    intro d; simp only [hUdef, Finset.mem_filter]
+  have hTmem : ∀ d, d ∈ T ↔ (d ∈ D ∧ d * d ≤ n) := by
+    intro d; simp only [hTdef, Finset.mem_filter]
+  -- U is the image of L under d ↦ n/d
+  have hUimg : U = L.image (fun d => n / d) := by
+    ext u
+    constructor
+    · intro hu
+      have huD : u ∈ D := ((hUmem u).mp hu).1
+      have hu2 : n < u * u := ((hUmem u).mp hu).2
+      have h1 : n / u < u := (hgt u huD).mp hu2
+      have hnuD : n / u ∈ D := hinD u huD
+      have h3 : n / u * (n / u) < n := by
+        rw [hlt (n / u) hnuD, hself u huD]
+        exact h1
+      exact Finset.mem_image.mpr ⟨n / u, (hLmem _).mpr ⟨hnuD, h3⟩, hself u huD⟩
+    · intro hu
+      obtain ⟨d, hdL, hdu⟩ := Finset.mem_image.mp hu
+      have hdD : d ∈ D := ((hLmem d).mp hdL).1
+      have hd2 : d * d < n := ((hLmem d).mp hdL).2
+      have h1 : d < n / d := (hlt d hdD).mp hd2
+      have h3 : n < n / d * (n / d) := by
+        rw [hgt (n / d) (hinD d hdD), hself d hdD]
+        exact h1
+      have hdu' : n / d = u := hdu
+      rw [← hdu']
+      exact (hUmem _).mpr ⟨hinD d hdD, h3⟩
+  have hinj : Set.InjOn (fun d : ℕ => n / d) (L : Set ℕ) := by
+    intro d₁ hd₁ d₂ hd₂ h
+    rw [Finset.mem_coe] at hd₁ hd₂
+    have h1 : d₁ * (n / d₁) = n := hmul d₁ ((hLmem d₁).mp hd₁).1
+    have h2 : d₂ * (n / d₂) = n := hmul d₂ ((hLmem d₂).mp hd₂).1
+    have hpos : 0 < n / d₂ := ((hDmem (n / d₂)).mp (hinD d₂ ((hLmem d₂).mp hd₂).1)).2
+    have h' : n / d₁ = n / d₂ := h
+    have h12 : d₁ * (n / d₁) = d₂ * (n / d₂) := h1.trans h2.symm
+    rw [h'] at h12
+    exact mul_right_cancel₀ (Nat.ne_of_gt hpos) h12
+  have hUcard : U.card = L.card := by
+    rw [hUimg]
+    exact Finset.card_image_of_injOn hinj
+  have hLT : L ⊆ T := by
+    intro d hd
+    exact (hTmem d).mpr ⟨((hLmem d).mp hd).1, le_of_lt ((hLmem d).mp hd).2⟩
+  have hDsplit : D = T ∪ U := by
+    ext d
+    rw [hDmem d, Finset.mem_union, hTmem d, hUmem d, hDmem d]
+    by_cases h : d * d ≤ n
+    · constructor
+      · intro hd
+        exact Or.inl ⟨hd, h⟩
+      · rintro (⟨hd, _⟩ | ⟨hd, _⟩)
+        · exact hd
+        · exact hd
+    · constructor
+      · intro hd
+        exact Or.inr ⟨hd, by omega⟩
+      · rintro (⟨hd, _⟩ | ⟨hd, _⟩)
+        · exact hd
+        · exact hd
+  have hdisj : Disjoint T U := by
+    refine Finset.disjoint_right.mpr (fun d hdU hdT => ?_)
+    have h1 := ((hTmem d).mp hdT).2
+    have h2 := ((hUmem d).mp hdU).2
+    omega
+  have hcard : D.card = T.card + U.card := by
+    rw [hDsplit, Finset.card_union_of_disjoint hdisj]
+  calc D.card = T.card + U.card := hcard
+    _ = T.card + L.card := by rw [hUcard]
+    _ ≤ T.card + T.card := by
+        have hle : L.card ≤ T.card := Finset.card_le_card hLT
+        omega
+    _ = 2 * T.card := by ring
+
+end DivisorPairing
