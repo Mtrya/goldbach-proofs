@@ -2069,6 +2069,60 @@ theorem kernelMass_annulus_le (n : ℕ) (h k : ℝ) (hh : 0 ≤ h) (hkh : h ≤ 
   le_min (kernelMass_annulus_le_card n h k hh hkh hk2)
     (kernelMass_annulus_le_length n h k hh hkh)
 
+/-! ### One-dimensional tail bound for the sinc kernel
+
+The scaled kernel mass reduces to integrals of `(sin u / u)²`.  The elementary
+bound `∫_X^T (sin u/u)² du ≤ 1/X` (valid for `1 ≤ X ≤ T`) controls the tail
+away from the origin. -/
+
+/-- `∫_X^T (sin u/u)² du ≤ 1/X` for `1 ≤ X ≤ T`. -/
+theorem integral_sin_sq_le (X T : ℝ) (hX1 : 1 ≤ X) (hXT : X ≤ T) :
+    ∫ u in X..T, (Real.sin u / u)^2 ≤ 1/X := by
+  have hXpos : (0:ℝ) < X := by linarith
+  have hmemL : ∀ x ∈ Set.uIcc X T, 1 ≤ x := by
+    intro x hx
+    rw [Set.uIcc_of_le hXT] at hx
+    exact hX1.trans (Set.mem_Icc.mp hx).1
+  -- antiderivative of 1/u² is -1/u
+  have hd : ∀ x : ℝ, 0 < x → HasDerivAt (fun u => -1/u) (1/x^2) x := by
+    intro x hx
+    have h0 : HasDerivAt (fun u : ℝ => u⁻¹) (-1 / x^2) x :=
+      (hasDerivAt_id x).inv (ne_of_gt hx)
+    have h := h0.const_mul (-1)
+    have hfun : (fun u : ℝ => -1 * u⁻¹) = (fun u : ℝ => -1/u) := by
+      funext u; rw [inv_eq_one_div]; ring
+    have hv : (-1:ℝ) * (-1 / x^2) = 1/x^2 := by ring
+    rw [hfun, hv] at h
+    exact h
+  have hcont : ContinuousOn (fun u => 1/u^2) (Set.uIcc X T) := by
+    apply ContinuousOn.div continuousOn_const (continuousOn_id.pow 2)
+    intro x hx
+    exact pow_ne_zero 2 (ne_of_gt (by linarith [hmemL x hx] : (0:ℝ) < x))
+  have hint : IntervalIntegrable (fun u => 1/u^2) MeasureTheory.volume X T :=
+    hcont.intervalIntegrable
+  have hint1 : IntervalIntegrable (fun u => (Real.sin u / u)^2) MeasureTheory.volume X T :=
+    ((Real.continuous_sin.continuousOn.div continuousOn_id
+      (fun x hx => ne_of_gt (by linarith [hmemL x hx] : (0:ℝ) < x))).pow 2).intervalIntegrable
+  have hpt : ∀ x ∈ Set.Icc X T, (Real.sin x / x)^2 ≤ 1/x^2 := by
+    intro x hx
+    have hxpos : (0:ℝ) < x := by linarith [hX1.trans (Set.mem_Icc.mp hx).1]
+    rw [div_pow]
+    refine div_le_div_of_nonneg_right ?_ (le_of_lt (pow_pos hxpos 2))
+    have h := Real.abs_sin_le_one x
+    calc Real.sin x ^ 2 = |Real.sin x| ^ 2 := (sq_abs (Real.sin x)).symm
+      _ ≤ 1 := by nlinarith [abs_nonneg (Real.sin x)]
+  have hmono : ∫ u in X..T, (Real.sin u / u)^2 ≤ ∫ u in X..T, 1/u^2 :=
+    intervalIntegral.integral_mono_on hXT hint1 hint (fun x hx => hpt x hx)
+  have hfc : ∫ u in X..T, 1/u^2 = 1/X - 1/T := by
+    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt
+      (fun x hx => hd x (by linarith [hmemL x hx])) hint]
+    ring
+  have hTpos : (0:ℝ) < T := by linarith
+  calc ∫ u in X..T, (Real.sin u / u)^2 ≤ ∫ u in X..T, 1/u^2 :=
+      intervalIntegral.integral_mono_on hXT hint1 hint (fun x hx => hpt x hx)
+    _ = 1/X - 1/T := hfc
+    _ ≤ 1/X := by linarith [le_of_lt (div_pos one_pos hTpos)]
+
 /-! ### Frequency decay of the kernel
 
 On the annulus `h < |β| ≤ k` away from the integers the kernel satisfies
