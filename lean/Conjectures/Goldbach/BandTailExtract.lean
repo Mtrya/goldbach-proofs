@@ -1,6 +1,6 @@
 import Mathlib
 
-/- BandTail engine extracted verbatim from the verified FrontierGrhMediumZones module (Apache-2.0). -/
+/- BandTail engine extracted from the verified FrontierGrhMediumZones module (Apache-2.0); namespaced under `BandTail` (was `GoldbachExplicitModeledMajor`) to keep it importable alongside the medcore modules. -/
 
 section
 
@@ -15,7 +15,7 @@ The estimate applies to every positive even target.
 
 open Finset Filter MeasureTheory
 
-namespace GoldbachExplicitModeledMajor
+namespace BandTail
 noncomputable section
 
 def phase (x : ℝ) : ℂ := Complex.exp (((2 * Real.pi * x : ℝ) : ℂ) * Complex.I)
@@ -83,10 +83,10 @@ theorem cutoff_positive (n : ℕ) : 1 ≤ cutoff n :=
 theorem width_nonneg (n q : ℕ) : 0 ≤ width n q := by unfold width; positivity
 
 end
-end GoldbachExplicitModeledMajor
+end BandTail
 
 /- The finite CRT and prime-power calculations below adapt goldbach-proofs PRs #207 (XianWu18) and #203 (wzhxzkk), Apache-2.0. -/
-namespace GoldbachExplicitModeledMajor.RamanujanCRT
+namespace BandTail.RamanujanCRT
 private def unitsBelow (m : ℕ) := (Finset.range m).filter (fun a => Nat.Coprime a m)
 
 private theorem unitsBelow_card (m : ℕ) : (unitsBelow m).card = m.totient := by
@@ -176,8 +176,8 @@ theorem crt :
   rw [← Finset.sum_product']
   exact Finset.sum_congr rfl (fun x _ => phase_pair q r h x.1 x.2 hq hr)
 
-end GoldbachExplicitModeledMajor.RamanujanCRT
-namespace GoldbachExplicitModeledMajor.RamanujanPower
+end BandTail.RamanujanCRT
+namespace BandTail.RamanujanPower
 open Finset
 
 theorem primePower :
@@ -250,9 +250,9 @@ theorem primePower :
   rw [hfilter, ← full _ (pow_pos hp.pos (j+1)), ← full _ hm, ← removed]
   exact eq_sub_of_add_eq (sum_sdiff hsub)
 
-end GoldbachExplicitModeledMajor.RamanujanPower
+end BandTail.RamanujanPower
 
-namespace GoldbachExplicitModeledMajor
+namespace BandTail
 
 open Finset
 open scoped ComplexConjugate
@@ -312,9 +312,9 @@ theorem coefficient_higher_power {p : ℕ} (hp : p.Prime) (k n : ℕ) :
   simp [coefficient, h]
 
 end
-end GoldbachExplicitModeledMajor
+end BandTail
 
-namespace GoldbachExplicitModeledMajor
+namespace BandTail
 
 open Finset
 
@@ -352,14 +352,14 @@ theorem coefficient_prime_product (n : ℕ) (s : Finset ℕ)
 
 
 end
-end GoldbachExplicitModeledMajor
+end BandTail
 
 end
 
 section
 
 namespace BandTail
-open Finset GoldbachExplicitModeledMajor
+open Finset BandTail
 noncomputable section
 
 private theorem coprime_prod_factors {p : ℕ} {s : Finset ℕ} (hp : p.Prime)
@@ -476,7 +476,7 @@ end
 section
 
 namespace BandTail
-open Finset ArithmeticFunction GoldbachExplicitModeledMajor
+open Finset ArithmeticFunction BandTail
 open scoped ArithmeticFunction.Moebius ArithmeticFunction.zeta
 noncomputable section
 
@@ -768,7 +768,7 @@ section
 /- The finite phase and Ramanujan identities in this section are adapted from
 DFQDZZ's Apache-2.0 proof in goldbach-proofs PR #316,
 commit e4ab24712555ae8c2c926adf19d368a9fb392c35. -/
-namespace GoldbachExplicitModeledMajor
+namespace BandTail
 open Finset MeasureTheory
 open scoped ComplexConjugate
 noncomputable section
@@ -890,14 +890,14 @@ theorem windowModel_re (n A B : ℕ) (hA : 1≤A) :
   rw [hc,Complex.mul_re]; simp
 
 end
-end GoldbachExplicitModeledMajor
+end BandTail
 
 end
 
 section
 
 namespace BandTail
-open Finset GoldbachExplicitModeledMajor MeasureTheory Filter Topology
+open Finset BandTail MeasureTheory Filter Topology
 noncomputable section
 
 private theorem mass_nonneg (n q : ℕ) : 0 ≤ kernelMass n (width n q) := by
@@ -1040,7 +1040,7 @@ end
 section
 
 namespace BandTail
-open Finset GoldbachExplicitModeledMajor Filter Topology
+open Finset BandTail Filter Topology
 noncomputable section
 
 theorem floor_from_uniform
