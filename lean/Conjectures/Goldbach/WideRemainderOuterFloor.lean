@@ -2263,39 +2263,47 @@ lemma kernel_norm_le_freq (n : ℕ) (β : ℝ) (hβ0 : β ≠ 0) (hβ : |β| ≤
         rw [hkey2]
         exact hgoal
 
+/-- Additivity of the kernel mass over an interval: `M(k) = M(h) + 2∫_h^k |K_n|²`
+(the integrand is even, so both sides of the origin contribute equally). -/
+lemma kernelMass_add_interval (n : ℕ) (h k : ℝ) (hh : 0 ≤ h) (hkh : h ≤ k) :
+    GoldbachExplicitModeledMajor.kernelMass n k
+      = GoldbachExplicitModeledMajor.kernelMass n h
+        + 2 * ∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := by
+  unfold GoldbachExplicitModeledMajor.kernelMass
+  have hintA : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      MeasureTheory.volume (-k) (-h) := (continuous_kernel_norm n).intervalIntegrable (-k) (-h)
+  have hintB : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      MeasureTheory.volume (-h) k := (continuous_kernel_norm n).intervalIntegrable (-h) k
+  have hintC : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      MeasureTheory.volume (-h) h := (continuous_kernel_norm n).intervalIntegrable (-h) h
+  have hintD : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      MeasureTheory.volume h k := (continuous_kernel_norm n).intervalIntegrable h k
+  have hA : (∫ x in (-k:ℝ)..(-h), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      + (∫ x in (-h:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      = ∫ x in (-k:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 :=
+    intervalIntegral.integral_add_adjacent_intervals hintA hintB
+  have hB : (∫ x in (-h:ℝ)..h, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      + (∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
+      = ∫ x in (-h:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 :=
+    intervalIntegral.integral_add_adjacent_intervals hintC hintD
+  have heven : ∀ x : ℝ, ‖GoldbachExplicitModeledMajor.kernel n (-x)‖ ^ 2
+      = ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := fun x =>
+    by rw [kernel_neg, Complex.norm_conj]
+  have hC : ∫ x in (-k:ℝ)..(-h), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2
+      = ∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := by
+    rw [← intervalIntegral.integral_comp_neg]
+    exact intervalIntegral.integral_congr_ae (MeasureTheory.ae_of_all _ fun x _ => heven x)
+  rw [← hA, ← hB, hC]
+  ring
+
 /-- The annulus kernel mass decays like `1/(2h)`: `∫_{h<|β|≤k} |K_n|² ≤ 1/(2h)`. -/
 lemma kernelMass_le_decay (n : ℕ) (h k : ℝ) (hh : 0 < h) (hkh : h ≤ k) (hk2 : k ≤ 1/2) :
     GoldbachExplicitModeledMajor.kernelMass n k - GoldbachExplicitModeledMajor.kernelMass n h
       ≤ 1 / (2 * h) := by
   have hsplit : GoldbachExplicitModeledMajor.kernelMass n k
       = GoldbachExplicitModeledMajor.kernelMass n h
-        + 2 * ∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := by
-    unfold GoldbachExplicitModeledMajor.kernelMass
-    have hintA : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        MeasureTheory.volume (-k) (-h) := (continuous_kernel_norm n).intervalIntegrable (-k) (-h)
-    have hintB : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        MeasureTheory.volume (-h) k := (continuous_kernel_norm n).intervalIntegrable (-h) k
-    have hintC : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        MeasureTheory.volume (-h) h := (continuous_kernel_norm n).intervalIntegrable (-h) h
-    have hintD : IntervalIntegrable (fun x : ℝ => ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        MeasureTheory.volume h k := (continuous_kernel_norm n).intervalIntegrable h k
-    have hA : (∫ x in (-k:ℝ)..(-h), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        + (∫ x in (-h:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        = ∫ x in (-k:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 :=
-      intervalIntegral.integral_add_adjacent_intervals hintA hintB
-    have hB : (∫ x in (-h:ℝ)..h, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        + (∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2)
-        = ∫ x in (-h:ℝ)..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 :=
-      intervalIntegral.integral_add_adjacent_intervals hintC hintD
-    have heven : ∀ x : ℝ, ‖GoldbachExplicitModeledMajor.kernel n (-x)‖ ^ 2
-        = ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := fun x =>
-      by rw [kernel_neg, Complex.norm_conj]
-    have hC : ∫ x in (-k:ℝ)..(-h), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2
-        = ∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := by
-      rw [← intervalIntegral.integral_comp_neg]
-      exact intervalIntegral.integral_congr_ae (MeasureTheory.ae_of_all _ fun x _ => heven x)
-    rw [← hA, ← hB, hC]
-    ring
+        + 2 * ∫ x in h..k, ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 :=
+    kernelMass_add_interval n h k (le_of_lt hh) hkh
   have hint2 : IntervalIntegrable (fun x : ℝ => 1 / (4 * x ^ 2)) MeasureTheory.volume h k := by
     refine ContinuousOn.intervalIntegrable ?_
     have hc : ContinuousOn (fun x : ℝ => 1 / (4 * x ^ 2)) (Set.uIcc h k) := by
@@ -3432,6 +3440,400 @@ lemma kernel_norm_sq_eq_sin (n : ℕ) (β : ℝ) (hβ : Real.sin (Real.pi * β) 
     rw [norm_mul, norm_pow, hphase, mul_one]
   rw [h2, h1, norm_pow, Complex.norm_real, Real.norm_eq_abs, ← abs_pow (Real.sin
     (Real.pi * ((n:ℝ) + 1) * β) / Real.sin (Real.pi * β)) 2, abs_eq_self.mpr (sq_nonneg _)]
+
+/-- Refinement of the kernel-mass difference away from the origin:
+`M(1/2) - M(b) = cot(πb)/π + O(1/(n·sin²(πb)))`, uniformly for `0 < b ≤ 1/2`. -/
+set_option maxHeartbeats 8000000 in
+lemma kernelMass_complement (n : ℕ) (b : ℝ) (hb0 : 0 < b) (hb : b ≤ 1/2) :
+    |(GoldbachExplicitModeledMajor.kernelMass n (1/2) - GoldbachExplicitModeledMajor.kernelMass n b)
+      - Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b))|
+      ≤ 1 / (Real.pi * ((n:ℝ) + 1) * Real.sin (Real.pi * b) ^ 2) := by
+  set ω : ℝ := 2 * Real.pi * ((n:ℝ) + 1) with hω
+  have hπ : (0:ℝ) < Real.pi := Real.pi_pos
+  have hsplit : GoldbachExplicitModeledMajor.kernelMass n (1/2)
+      - GoldbachExplicitModeledMajor.kernelMass n b
+      = 2 * ∫ x in b..(1/2:ℝ), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2 := by
+    have h := kernelMass_add_interval n b (1/2) (le_of_lt hb0) hb
+    linarith [h]
+  have hsinpos : ∀ x ∈ Set.uIcc b (1/2:ℝ), Real.sin (Real.pi * x) ≠ 0 := by
+    intro x hx
+    rw [Set.uIcc_of_le hb] at hx
+    have hx1 : 0 < x := by linarith [(Set.mem_Icc.mp hx).1, hb0]
+    have hx2 : Real.pi * x ≤ Real.pi / 2 := by nlinarith [hb, hπ, (Set.mem_Icc.mp hx).2]
+    intro hz
+    have h3 : (0:ℝ) < Real.sin (Real.pi * x) :=
+      Real.sin_pos_of_pos_of_lt_pi (mul_pos hπ hx1) (by linarith [hx2, hπ])
+    rw [hz] at h3
+    linarith
+  have hpt : ∀ x ∈ Set.uIcc b (1/2:ℝ), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2
+      = (Real.sin (Real.pi * ((n:ℝ) + 1) * x) / Real.sin (Real.pi * x)) ^ 2 := by
+    intro x hx
+    exact kernel_norm_sq_eq_sin n x (hsinpos x hx)
+  have hconv : 2 * ∫ x in b..(1/2:ℝ), ‖GoldbachExplicitModeledMajor.kernel n x‖ ^ 2
+      = 2 * ∫ x in b..(1/2:ℝ),
+          (Real.sin (Real.pi * ((n:ℝ) + 1) * x) / Real.sin (Real.pi * x)) ^ 2 := by
+    refine congrArg (fun t => (2:ℝ) * t) ?_
+    exact intervalIntegral.integral_congr (by intro x hx; exact hpt x hx)
+  have hform : ∀ x : ℝ, 2 * ((Real.sin (Real.pi * ((n:ℝ) + 1) * x)
+        / Real.sin (Real.pi * x)) ^ 2)
+      = (1 - Real.cos (ω * x)) / Real.sin (Real.pi * x) ^ 2 := by
+    intro x
+    have e : ω * x = 2 * (Real.pi * ((n:ℝ) + 1) * x) := by rw [hω]; ring
+    have hs := Real.sin_sq (Real.pi * ((n:ℝ) + 1) * x)
+    rw [div_pow, e, Real.cos_two_mul, hs]
+    ring
+  have hconv2 : 2 * ∫ x in b..(1/2:ℝ),
+      (Real.sin (Real.pi * ((n:ℝ) + 1) * x) / Real.sin (Real.pi * x)) ^ 2
+      = ∫ x in b..(1/2:ℝ), (1 - Real.cos (ω * x)) / Real.sin (Real.pi * x) ^ 2 := by
+    have h1 : 2 * ∫ x in b..(1/2:ℝ),
+        (Real.sin (Real.pi * ((n:ℝ) + 1) * x) / Real.sin (Real.pi * x)) ^ 2
+        = ∫ x in b..(1/2:ℝ), 2 * ((Real.sin (Real.pi * ((n:ℝ) + 1) * x)
+            / Real.sin (Real.pi * x)) ^ 2) := by
+      rw [← intervalIntegral.integral_const_mul]
+    rw [h1]
+    exact intervalIntegral.integral_congr (by intro x hx; exact hform x)
+  have hsinpos2 : ∀ x : ℝ, 0 < x → x ≤ 1/2 → 0 < Real.sin (Real.pi * x) := by
+    intro x hx1 hx2
+    exact Real.sin_pos_of_pos_of_lt_pi (mul_pos hπ hx1) (by nlinarith [hπ, hx2])
+  have hωpos : (0:ℝ) < ω := by rw [hω]; positivity
+  have hc : ContinuousOn (fun x : ℝ => 1 / Real.sin (Real.pi * x) ^ 2)
+      (Set.uIcc b (1/2:ℝ)) := by
+    have h2 : ContinuousOn (fun x : ℝ => Real.sin (Real.pi * x) ^ 2) (Set.uIcc b (1/2:ℝ)) := by
+      fun_prop
+    exact ContinuousOn.div continuousOn_const h2 (fun x hx => pow_ne_zero 2 (hsinpos x hx))
+  have hint1 : IntervalIntegrable (fun x : ℝ => 1 / Real.sin (Real.pi * x) ^ 2)
+      MeasureTheory.volume b (1/2) := hc.intervalIntegrable
+  have hint2 : IntervalIntegrable (fun x : ℝ => Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2)
+      MeasureTheory.volume b (1/2) := by
+    have h1 : ContinuousOn (fun x : ℝ => Real.cos (ω * x)) (Set.uIcc b (1/2:ℝ)) := by fun_prop
+    have h2 : ContinuousOn (fun x : ℝ => Real.sin (Real.pi * x) ^ 2) (Set.uIcc b (1/2:ℝ)) := by
+      fun_prop
+    exact ContinuousOn.intervalIntegrable
+      (ContinuousOn.div h1 h2 (fun x hx => pow_ne_zero 2 (hsinpos x hx)))
+  -- FTC for csc²: ∫_b^{1/2} csc²(πx) dx = cos(πb)/(π·sin(πb))
+  have hftc : ∫ x in b..(1/2:ℝ), 1 / Real.sin (Real.pi * x) ^ 2
+      = Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b)) := by
+    have hG : ∀ x ∈ Set.uIcc b (1/2:ℝ),
+        HasDerivAt (fun y : ℝ => -(Real.cos (Real.pi * y)) / (Real.pi * Real.sin (Real.pi * y)))
+          (1 / Real.sin (Real.pi * x) ^ 2) x := by
+      intro x hx
+      have hsinx : Real.sin (Real.pi * x) ≠ 0 := hsinpos x hx
+      have hcp : HasDerivAt (fun y : ℝ => Real.cos (Real.pi * y))
+          (-(Real.sin (Real.pi * x) * Real.pi)) x := by
+        simpa [Function.comp_def, mul_one] using
+          (Real.hasDerivAt_cos (Real.pi * x)).comp x ((hasDerivAt_id x).const_mul Real.pi)
+      have hsp : HasDerivAt (fun y : ℝ => Real.sin (Real.pi * y))
+          (Real.cos (Real.pi * x) * Real.pi) x := by
+        simpa [Function.comp_def, mul_one] using
+          (Real.hasDerivAt_sin (Real.pi * x)).comp x ((hasDerivAt_id x).const_mul Real.pi)
+      have hd := hcp.div hsp hsinx
+      have hval : (-(Real.sin (Real.pi * x) * Real.pi) * Real.sin (Real.pi * x)
+          - Real.cos (Real.pi * x) * (Real.cos (Real.pi * x) * Real.pi))
+          / Real.sin (Real.pi * x) ^ 2 = -Real.pi / Real.sin (Real.pi * x) ^ 2 := by
+        field_simp [hsinx]
+        linarith [Real.sin_sq_add_cos_sq (Real.pi * x)]
+      have hfun : (fun y : ℝ => -(Real.cos (Real.pi * y)) / (Real.pi * Real.sin (Real.pi * y)))
+          = fun y : ℝ => (-(1:ℝ)/Real.pi) * (Real.cos (Real.pi * y) / Real.sin (Real.pi * y)) := by
+        funext y; field_simp
+      rw [hfun]
+      have h2 := hd.const_mul (-(1:ℝ)/Real.pi)
+      rw [hval] at h2
+      have hpi : (-(1:ℝ)/Real.pi) * (-Real.pi / Real.sin (Real.pi * x) ^ 2)
+          = 1 / Real.sin (Real.pi * x) ^ 2 := by field_simp
+      rw [hpi] at h2
+      exact h2
+    have hGc : ContinuousOn (fun y : ℝ => -(Real.cos (Real.pi * y)) / (Real.pi * Real.sin (Real.pi * y)))
+        (Set.uIcc b (1/2:ℝ)) := by
+      have h1 : ContinuousOn (fun y : ℝ => Real.cos (Real.pi * y)) (Set.uIcc b (1/2:ℝ)) := by
+        fun_prop
+      have h2 : ContinuousOn (fun y : ℝ => Real.pi * Real.sin (Real.pi * y)) (Set.uIcc b (1/2:ℝ)) := by
+        fun_prop
+      have h3 : ∀ x ∈ Set.uIcc b (1/2:ℝ), Real.pi * Real.sin (Real.pi * x) ≠ 0 := by
+        intro x hx
+        exact mul_ne_zero (ne_of_gt hπ) (hsinpos x hx)
+      have h1' : ContinuousOn (fun y : ℝ => -(Real.cos (Real.pi * y))) (Set.uIcc b (1/2:ℝ)) := by
+        fun_prop
+      exact ContinuousOn.div h1' h2 h3
+    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x hx => hG x hx) hint1]
+    have hhalf : Real.cos (Real.pi * (1/2:ℝ)) = 0 := by
+      have he : Real.pi * (1/2:ℝ) = Real.pi / 2 := by ring
+      rw [he, Real.cos_pi_div_two]
+    have hhalfsin : Real.sin (Real.pi * (1/2:ℝ)) = 1 := by
+      have he : Real.pi * (1/2:ℝ) = Real.pi / 2 := by ring
+      rw [he, Real.sin_pi_div_two]
+    have hgoal : (-(Real.cos (Real.pi * (1/2:ℝ))) / (Real.pi * Real.sin (Real.pi * (1/2:ℝ))))
+        - (-(Real.cos (Real.pi * b)) / (Real.pi * Real.sin (Real.pi * b)))
+        = Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b)) := by
+      rw [hhalf, hhalfsin]
+      ring
+    rw [hgoal]
+  have hcscint : ∫ x in b..(1/2:ℝ), (1 - Real.cos (ω * x)) / Real.sin (Real.pi * x) ^ 2
+      = Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b))
+        - ∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2 := by
+    have hsub := intervalIntegral.integral_sub hint1 hint2
+    have heq : ∫ x in b..(1/2:ℝ), (1 - Real.cos (ω * x)) / Real.sin (Real.pi * x) ^ 2
+        = (∫ x in b..(1/2:ℝ), 1 / Real.sin (Real.pi * x) ^ 2)
+          - (∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2) := by
+      rw [← hsub]
+      exact intervalIntegral.integral_congr (by intro x hx; ring)
+    rw [heq, hftc]
+  rw [hsplit, hconv, hconv2, hcscint]
+  -- remaining: |∫ cos(ωx)/sin²(πx)| ≤ 1/(π(n+1)·sin²(πb)), by parts with f = csc²(πx)
+  have hIBP : |∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2|
+      ≤ 1 / (Real.pi * ((n:ℝ) + 1) * Real.sin (Real.pi * b) ^ 2) := by
+    have hωne : ω ≠ 0 := ne_of_gt hωpos
+    have hfp : ∀ x : ℝ, 0 < x → x ≤ 1/2 →
+        HasDerivAt (fun y : ℝ => 1 / Real.sin (Real.pi * y) ^ 2)
+          (-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3) x := by
+      intro x hx1 hx2
+      have hsinx : Real.sin (Real.pi * x) ≠ 0 := ne_of_gt (hsinpos2 x hx1 hx2)
+      have hs : HasDerivAt (fun y : ℝ => Real.sin (Real.pi * y))
+          (Real.cos (Real.pi * x) * Real.pi) x := by
+        simpa [Function.comp_def, mul_one] using
+          (Real.hasDerivAt_sin (Real.pi * x)).comp x ((hasDerivAt_id x).const_mul Real.pi)
+      have hsq : HasDerivAt (fun y : ℝ => Real.sin (Real.pi * y) * Real.sin (Real.pi * y))
+          ((Real.cos (Real.pi * x) * Real.pi) * Real.sin (Real.pi * x)
+            + Real.sin (Real.pi * x) * (Real.cos (Real.pi * x) * Real.pi)) x :=
+        hs.mul hs
+      have hdiv : HasDerivAt ((fun _ : ℝ => (1:ℝ))
+            / (fun y : ℝ => Real.sin (Real.pi * y) * Real.sin (Real.pi * y)))
+          (((0:ℝ) * (Real.sin (Real.pi * x) * Real.sin (Real.pi * x))
+            - 1 * ((Real.cos (Real.pi * x) * Real.pi) * Real.sin (Real.pi * x)
+              + Real.sin (Real.pi * x) * (Real.cos (Real.pi * x) * Real.pi)))
+          / (Real.sin (Real.pi * x) * Real.sin (Real.pi * x)) ^ 2) x :=
+        (hasDerivAt_const x (1:ℝ)).div hsq (mul_ne_zero hsinx hsinx)
+      have hfun : ((fun _ : ℝ => (1:ℝ))
+            / (fun y : ℝ => Real.sin (Real.pi * y) * Real.sin (Real.pi * y)))
+          = fun y : ℝ => 1 / Real.sin (Real.pi * y) ^ 2 := by
+        funext y
+        simp only [Pi.div_apply, pow_two]
+      rw [hfun] at hdiv
+      have hV : ((0:ℝ) * (Real.sin (Real.pi * x) * Real.sin (Real.pi * x))
+            - 1 * ((Real.cos (Real.pi * x) * Real.pi) * Real.sin (Real.pi * x)
+              + Real.sin (Real.pi * x) * (Real.cos (Real.pi * x) * Real.pi)))
+          / (Real.sin (Real.pi * x) * Real.sin (Real.pi * x)) ^ 2
+          = -2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3 := by
+        field_simp [hsinx]
+        ring
+      rw [hV] at hdiv
+      exact hdiv
+    have hv : ∀ x : ℝ, HasDerivAt (fun y : ℝ => Real.sin (ω * y) / ω) (Real.cos (ω * x)) x := by
+      intro x
+      have hid : HasDerivAt (fun y : ℝ => ω * y) ω x := by
+        simpa [mul_one] using (hasDerivAt_id x).const_mul ω
+      have h1 : HasDerivAt (fun y : ℝ => Real.sin (ω * y)) (Real.cos (ω * x) * ω) x :=
+        (Real.hasDerivAt_sin _).comp x hid
+      have h2 := h1.const_mul (1/ω)
+      have h3 : (1/ω) * (Real.cos (ω * x) * ω) = Real.cos (ω * x) := by field_simp
+      rw [h3] at h2
+      have hfun : (fun y : ℝ => (1/ω) * Real.sin (ω * y)) = fun y : ℝ => Real.sin (ω * y) / ω := by
+        funext y
+        simp only [div_mul_eq_mul_div, one_mul]
+      rw [hfun] at h2
+      exact h2
+    have hfint : IntervalIntegrable (fun x : ℝ => -2 * Real.pi * Real.cos (Real.pi * x)
+        / Real.sin (Real.pi * x) ^ 3) MeasureTheory.volume b (1/2) := by
+      have h1 : ContinuousOn (fun x : ℝ => -2 * Real.pi * Real.cos (Real.pi * x))
+          (Set.uIcc b (1/2:ℝ)) := by fun_prop
+      have h2 : ContinuousOn (fun x : ℝ => Real.sin (Real.pi * x) ^ 3) (Set.uIcc b (1/2:ℝ)) := by
+        fun_prop
+      exact ContinuousOn.intervalIntegrable
+        (ContinuousOn.div h1 h2 (fun x hx => pow_ne_zero 3 (hsinpos x hx)))
+    have hvc : ContinuousOn (fun x : ℝ => Real.sin (ω * x) / ω) (Set.uIcc b (1/2:ℝ)) := by
+      have h1 : ContinuousOn (fun x : ℝ => Real.sin (ω * x)) (Set.uIcc b (1/2:ℝ)) := by fun_prop
+      exact ContinuousOn.div h1 continuousOn_const (fun _ _ => hωne)
+    have hcosint : IntervalIntegrable (fun x : ℝ => Real.cos (ω * x))
+        MeasureTheory.volume b (1/2) := by
+      have h1 : ContinuousOn (fun x : ℝ => Real.cos (ω * x)) (Set.uIcc b (1/2:ℝ)) := by fun_prop
+      exact h1.intervalIntegrable
+    have huu' : ∀ x ∈ Set.Ioo (min b (1/2:ℝ)) (max b (1/2:ℝ)),
+        HasDerivAt (fun y : ℝ => 1 / Real.sin (Real.pi * y) ^ 2)
+          (-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3) x := by
+      intro x hx
+      rw [min_eq_left hb, max_eq_right hb] at hx
+      exact hfp x (lt_trans hb0 hx.1) (le_of_lt hx.2)
+    have hvv' : ∀ x ∈ Set.Ioo (min b (1/2:ℝ)) (max b (1/2:ℝ)),
+        HasDerivAt (fun y : ℝ => Real.sin (ω * y) / ω) (Real.cos (ω * x)) x := fun x _ => hv x
+    have hcore := intervalIntegral.integral_mul_deriv_eq_deriv_mul_of_hasDerivAt
+      (u := fun x : ℝ => 1 / Real.sin (Real.pi * x) ^ 2)
+      (v := fun x : ℝ => Real.sin (ω * x) / ω) hc hvc huu' hvv' hfint hcosint
+    -- f(1/2)·v(1/2) = 0 since sin(ω/2) = sin(π(n+1)) = 0
+    have hsinhalf : Real.sin (ω * (1/2:ℝ)) = 0 := by
+      have he : ω * (1/2:ℝ) = Real.pi * ((n:ℝ) + 1) := by rw [hω]; ring
+      rw [he, show Real.pi * ((n:ℝ) + 1) = (((n + 1 : ℕ) : ℤ) : ℝ) * Real.pi from by
+        push_cast; ring, Real.sin_int_mul_pi]
+    have hfhalf : (1:ℝ) / Real.sin (Real.pi * (1/2:ℝ)) ^ 2 = 1 := by
+      have he : Real.pi * (1/2:ℝ) = Real.pi / 2 := by ring
+      rw [he, Real.sin_pi_div_two]
+      norm_num
+    have hzero : (1 / Real.sin (Real.pi * (1/2:ℝ)) ^ 2) * (Real.sin (ω * (1/2:ℝ)) / ω) = 0 := by
+      rw [hsinhalf, hfhalf]
+      simp
+    have hcore' : ∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2
+        = -((1 / Real.sin (Real.pi * b) ^ 2) * (Real.sin (ω * b) / ω)
+          + ∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)) := by
+      have heq : ∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2
+          = ∫ x in b..(1/2:ℝ), 1 / Real.sin (Real.pi * x) ^ 2 * Real.cos (ω * x) :=
+        intervalIntegral.integral_congr (by intro x hx; ring)
+      rw [heq, hcore, hzero]
+      ring
+    have hfpneg : ∀ x : ℝ, 0 < x → x ≤ 1/2 →
+        (-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3) ≤ 0 := by
+      intro x hx1 hx2
+      have hmem : Real.pi * x ∈ Set.Icc (-(Real.pi / 2)) (Real.pi / 2) := by
+        constructor <;> nlinarith [hπ, hx1, hx2]
+      have hcos : 0 ≤ Real.cos (Real.pi * x) := Real.cos_nonneg_of_mem_Icc hmem
+      have hsin : (0:ℝ) < Real.sin (Real.pi * x) ^ 3 := pow_pos (hsinpos2 x hx1 hx2) 3
+      exact div_nonpos_of_nonpos_of_nonneg (by nlinarith [hcos, hsin, hπ]) hsin.le
+    -- |∫ fp·sin/ω| ≤ f(b)/ω  (since ∫|fp| = f(b) − f(1/2) ≤ f(b))
+    have habsint : |∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+          / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)|
+        ≤ 1 / (Real.sin (Real.pi * b) ^ 2 * ω) := by
+      have hAc : ContinuousOn (fun x : ℝ => -2 * Real.pi * Real.cos (Real.pi * x)
+          / Real.sin (Real.pi * x) ^ 3) (Set.uIcc b (1/2:ℝ)) := by
+        have h1 : ContinuousOn (fun x : ℝ => -2 * Real.pi * Real.cos (Real.pi * x))
+            (Set.uIcc b (1/2:ℝ)) := by fun_prop
+        have h2 : ContinuousOn (fun x : ℝ => Real.sin (Real.pi * x) ^ 3)
+            (Set.uIcc b (1/2:ℝ)) := by fun_prop
+        exact ContinuousOn.div h1 h2 (fun x hx => pow_ne_zero 3 (hsinpos x hx))
+      have hnorm' : |∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+          / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)|
+          ≤ ∫ x in b..(1/2:ℝ), |(-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)| := by
+        have hnorm := intervalIntegral.norm_integral_le_integral_norm hb
+          (μ := MeasureTheory.volume)
+          (f := fun x : ℝ => (-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω))
+        rw [Real.norm_eq_abs] at hnorm
+        exact hnorm
+      have hsplit3 : ∫ x in b..(1/2:ℝ),
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+            * (Real.sin (ω * x) / ω)|
+          = (1/ω) * ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+              * Real.sin (ω * x)| := by
+        rw [← intervalIntegral.integral_const_mul (1/ω)]
+        refine intervalIntegral.integral_congr (by
+          intro x _
+          show |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+              * (Real.sin (ω * x) / ω)|
+              = (1:ℝ)/ω * |(-2 * Real.pi * Real.cos (Real.pi * x)
+                / Real.sin (Real.pi * x) ^ 3) * Real.sin (ω * x)|
+          rw [abs_mul, abs_mul, abs_div, abs_div, abs_of_pos hωpos]
+          ring)
+      have hAbs1 : IntervalIntegrable (fun x : ℝ =>
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+            * Real.sin (ω * x)|) MeasureTheory.volume b (1/2) := by
+        have hmul : ContinuousOn (fun x : ℝ => (-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * Real.sin (ω * x)) (Set.uIcc b (1/2:ℝ)) := by
+          have hs1 : ContinuousOn (fun x : ℝ => Real.sin (ω * x)) (Set.uIcc b (1/2:ℝ)) := by
+            fun_prop
+          exact ContinuousOn.mul hAc hs1
+        exact hmul.abs.intervalIntegrable
+      have hAbs2 : IntervalIntegrable (fun x : ℝ =>
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)|)
+          MeasureTheory.volume b (1/2) := hAc.abs.intervalIntegrable
+      have hmono : ∫ x in b..(1/2:ℝ),
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+            * Real.sin (ω * x)|
+          ≤ ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)| := by
+        refine intervalIntegral.integral_mono_on (by linarith) hAbs1 hAbs2 ?_
+        intro x hx
+        have hx1 : 0 < x := by linarith [(Set.mem_Icc.mp hx).1, hb0]
+        have hx2 : x ≤ 1/2 := (Set.mem_Icc.mp hx).2
+        have h1 : |Real.sin (ω * x)| ≤ 1 := Real.abs_sin_le_one (ω * x)
+        have h2 : 0 ≤ |(-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3)| := abs_nonneg _
+        calc |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+              * Real.sin (ω * x)|
+            = |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)|
+              * |Real.sin (ω * x)| := by rw [abs_mul]
+          _ ≤ |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)| * 1 :=
+              mul_le_mul_of_nonneg_left h1 h2
+          _ = |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)| := by
+              ring
+      have hintfpabs : ∫ x in b..(1/2:ℝ),
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)|
+          = 1 / Real.sin (Real.pi * b) ^ 2 - 1 := by
+        have hftc2 := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x hx => by
+          have h1 : min b (1/2:ℝ) ≤ x ∧ x ≤ max b (1/2:ℝ) := Set.mem_Icc.mp hx
+          rw [min_eq_left hb, max_eq_right hb] at h1
+          exact hfp x (lt_of_lt_of_le hb0 h1.1) h1.2) hfint
+        have habs : ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)|
+            = -∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+              / Real.sin (Real.pi * x) ^ 3) := by
+          rw [← intervalIntegral.integral_neg]
+          exact intervalIntegral.integral_congr (by
+            intro x hx
+            rw [Set.uIcc_of_le hb] at hx
+            exact abs_eq_neg_self.mpr (hfpneg x (lt_of_lt_of_le hb0 (Set.mem_Icc.mp hx).1)
+              (Set.mem_Icc.mp hx).2))
+        rw [habs, hftc2, hfhalf]
+        ring
+      have h1 : (1:ℝ)/ω * ∫ x in b..(1/2:ℝ),
+          |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+            * Real.sin (ω * x)|
+          ≤ (1:ℝ)/ω * ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)| :=
+        mul_le_mul_of_nonneg_left hmono (le_of_lt (div_pos (by norm_num : (0:ℝ) < 1) hωpos))
+      have h2 : (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2 - 1)
+          ≤ 1 / (Real.sin (Real.pi * b) ^ 2 * ω) := by
+        have hle : (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2 - 1)
+            ≤ (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2) :=
+          mul_le_mul_of_nonneg_left (by linarith)
+            (le_of_lt (div_pos (by norm_num : (0:ℝ) < 1) hωpos))
+        calc (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2 - 1)
+            ≤ (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2) := hle
+          _ = 1 / (Real.sin (Real.pi * b) ^ 2 * ω) := by
+              field_simp
+      calc |∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+          / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)|
+          ≤ ∫ x in b..(1/2:ℝ), |(-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω)| := hnorm'
+        _ = (1:ℝ)/ω * ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)
+              * Real.sin (ω * x)| := hsplit3
+        _ ≤ (1:ℝ)/ω * ∫ x in b..(1/2:ℝ),
+            |(-2 * Real.pi * Real.cos (Real.pi * x) / Real.sin (Real.pi * x) ^ 3)| := h1
+        _ = (1:ℝ)/ω * (1 / Real.sin (Real.pi * b) ^ 2 - 1) := by rw [hintfpabs]
+        _ ≤ 1 / (Real.sin (Real.pi * b) ^ 2 * ω) := h2
+    -- assemble: |f(b)·sin(ωb)/ω + ∫fp·sin/ω| ≤ f(b)/ω + f(b)/ω = 1/(π(n+1)sin²(πb))
+    have hsinb : (0:ℝ) < Real.sin (Real.pi * b) ^ 2 := pow_pos (hsinpos2 b hb0 hb) 2
+    have hstep : |(1 / Real.sin (Real.pi * b) ^ 2) * (Real.sin (ω * b) / ω)
+          + (∫ x in b..(1/2:ℝ), (-2 * Real.pi * Real.cos (Real.pi * x)
+            / Real.sin (Real.pi * x) ^ 3) * (Real.sin (ω * x) / ω))|
+        ≤ (1 / Real.sin (Real.pi * b) ^ 2) / ω
+          + 1 / (Real.sin (Real.pi * b) ^ 2 * ω) := by
+      have h1 : |(1 / Real.sin (Real.pi * b) ^ 2) * (Real.sin (ω * b) / ω)|
+          ≤ (1 / Real.sin (Real.pi * b) ^ 2) / ω := by
+        rw [abs_mul, abs_of_pos (div_pos one_pos hsinb), abs_div, abs_of_pos hωpos]
+        have h0 : 0 ≤ 1 / Real.sin (Real.pi * b) ^ 2 := div_nonneg zero_le_one hsinb.le
+        have hdiv : |Real.sin (ω * b)| / ω ≤ 1 / ω :=
+          div_le_div_of_nonneg_right (Real.abs_sin_le_one (ω * b)) hωpos.le
+        calc (1:ℝ) / Real.sin (Real.pi * b) ^ 2 * (|Real.sin (ω * b)| / ω)
+            ≤ 1 / Real.sin (Real.pi * b) ^ 2 * (1 / ω) :=
+              mul_le_mul_of_nonneg_left hdiv h0
+          _ = 1 / Real.sin (Real.pi * b) ^ 2 / ω := by
+              rw [mul_one_div]
+      exact le_trans (abs_add_le _ _) (add_le_add h1 habsint)
+    have hfinal : (1 / Real.sin (Real.pi * b) ^ 2) / ω
+        + 1 / (Real.sin (Real.pi * b) ^ 2 * ω)
+        = 1 / (Real.pi * ((n:ℝ) + 1) * Real.sin (Real.pi * b) ^ 2) := by
+      rw [hω]
+      field_simp
+      ring
+    rw [hcore', abs_neg]
+    exact le_trans hstep (le_of_eq hfinal)
+  have hfin : (Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b))
+      - ∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2)
+      - Real.cos (Real.pi * b) / (Real.pi * Real.sin (Real.pi * b))
+      = -∫ x in b..(1/2:ℝ), Real.cos (ω * x) / Real.sin (Real.pi * x) ^ 2 := by
+    ring
+  rw [hfin, abs_neg]
+  exact hIBP
 
 /-- Real divisor form: `Re c_q(n) = ∑_{d | (q,n)} d · μ(q/d)` as a real sum. -/
 lemma csum_re_divisor_real (q n : ℕ) (hq : 0 < q) :
