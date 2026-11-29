@@ -11196,3 +11196,1781 @@ theorem tb_sum_totient_sq_le_eight (N : ℕ) :
             linarith
           exact mul_le_mul_of_nonneg_left (tb_lcm_totient_sqfree_sum_le N) hln0
       _ = 8 * (1 + Real.log N) := by ring
+
+/-! ## goldG 函数：乘法骨架与全局上界 -/
+
+noncomputable def goldG (n : ℕ) : ℝ :=
+  ∑ k ∈ Nat.divisors n, (k:ℝ)^((3:ℝ)/4) / ((Nat.totient k : ℕ) : ℝ)
+
+theorem goldG_one : goldG 1 = 1 := by
+  rw [goldG, Nat.divisors_one, Finset.sum_singleton, Nat.totient_one]
+  norm_num
+
+theorem goldG_pos (n : ℕ) (hn : 1 ≤ n) : 0 < goldG n := by
+  have hn0 : n ≠ 0 := by omega
+  have hdiv : n ∈ Nat.divisors n := Nat.mem_divisors.mpr ⟨Nat.dvd_refl n, hn0⟩
+  have hterm : 0 < (n:ℝ)^((3:ℝ)/4) / ((Nat.totient n : ℕ) : ℝ) :=
+    div_pos (Real.rpow_pos_of_pos (by exact_mod_cast hn) _)
+      (by exact_mod_cast (Nat.totient_pos.mpr hn))
+  have hnonneg : ∀ k ∈ Nat.divisors n, 0 ≤ (k:ℝ)^((3:ℝ)/4) / ((Nat.totient k : ℕ) : ℝ) := by
+    intro k _
+    exact div_nonneg (Real.rpow_nonneg (Nat.cast_nonneg k) _) (Nat.cast_nonneg _)
+  have hle : (n:ℝ)^((3:ℝ)/4) / ((Nat.totient n : ℕ) : ℝ) ≤ goldG n := by
+    rw [goldG]
+    exact Finset.single_le_sum hnonneg hdiv
+  exact lt_of_lt_of_le hterm hle
+
+theorem goldG_prime_pow (p k : ℕ) (hp : Nat.Prime p) :
+    goldG (p ^ k)
+      = ∑ j ∈ Finset.range (k + 1), ((p ^ j : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ j) : ℕ) : ℝ) := by
+  rw [goldG, Nat.divisors_prime_pow hp k, Finset.map_eq_image,
+    Function.Embedding.coeFn_mk,
+    Finset.sum_image (fun _ _ _ _ h => Nat.pow_right_injective hp.two_le h)]
+
+theorem goldG_prime_pow_succ (p b : ℕ) (hp : Nat.Prime p) :
+    goldG (p ^ (b + 1))
+      = goldG (p ^ b) + ((p ^ (b + 1) : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ (b + 1)) : ℕ) : ℝ) := by
+  rw [goldG_prime_pow p (b + 1) hp, Finset.sum_range_succ, goldG_prime_pow p b hp]
+
+theorem goldG_wt_mul {d e : ℕ} (h : Nat.Coprime d e) :
+    (((d * e : ℕ) : ℝ))^((3:ℝ)/4) / ((Nat.totient (d * e) : ℕ) : ℝ)
+      = ((d:ℝ)^((3:ℝ)/4) / ((Nat.totient d : ℕ) : ℝ))
+        * ((e:ℝ)^((3:ℝ)/4) / ((Nat.totient e : ℕ) : ℝ)) := by
+  rw [Nat.cast_mul, Real.mul_rpow (Nat.cast_nonneg d) (Nat.cast_nonneg e), Nat.totient_mul h,
+    Nat.cast_mul]
+  field_simp
+
+theorem goldG_mul {m n : ℕ} (h : Nat.Coprime m n) :
+    goldG (m * n) = goldG m * goldG n := by
+  simp only [goldG, Nat.divisors_mul, Finset.mul_def,
+    Finset.sum_image (Nat.Coprime.mul_injOn_divisors h), Finset.sum_product]
+  rw [Finset.sum_mul_sum (Nat.divisors m) (Nat.divisors n)
+    (fun d => (d:ℝ)^((3:ℝ)/4) / ((Nat.totient d : ℕ) : ℝ))
+    (fun e => (e:ℝ)^((3:ℝ)/4) / ((Nat.totient e : ℕ) : ℝ))]
+  refine Finset.sum_congr rfl fun d hd => Finset.sum_congr rfl fun e he => ?_
+  rw [goldG_wt_mul
+    ((h.coprime_dvd_left (Nat.mem_divisors.mp hd).1).coprime_dvd_right (Nat.mem_divisors.mp he).1)]
+
+/-! ### Induction step for prime powers -/
+
+theorem goldG_step (p : ℕ) (hp : Nat.Prime p) (b : ℕ) (M : ℝ)
+    (hstep : (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1)
+      ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * M * (p:ℝ)^((b:ℝ)/3))
+    (hIH : goldG (p ^ b) ≤ M * (p:ℝ)^((b:ℝ)/12)) :
+    goldG (p ^ (b + 1)) ≤ M * (p:ℝ)^(((b + 1 : ℕ) : ℝ)/12) := by
+  have hr : 0 < (p:ℝ) := by exact_mod_cast hp.pos
+  have hphi : ((Nat.totient (p ^ (b + 1)) : ℕ) : ℝ) = (p:ℝ)^b * ((p:ℝ) - 1) := by
+    rw [Nat.totient_prime_pow_succ hp b, Nat.cast_mul, Nat.cast_pow]
+    have h1 : ((p - 1 : ℕ) : ℝ) = (p:ℝ) - 1 := by
+      rw [Nat.cast_sub hp.one_lt.le, Nat.cast_one]
+    rw [h1]
+  have hgexp : ((p ^ (b + 1) : ℕ) : ℝ)^((3:ℝ)/4) = (p:ℝ)^(((b + 1 : ℕ) : ℝ) * ((3:ℝ)/4)) := by
+    rw [Nat.cast_pow, ← Real.rpow_natCast, Real.rpow_mul (Nat.cast_nonneg p)]
+  have hF3 : ((p ^ (b + 1) : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ (b + 1)) : ℕ) : ℝ)
+      = ((p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1)) / (p:ℝ)^((b:ℝ)/4) := by
+    rw [hgexp, hphi, ← Real.rpow_natCast, div_mul_eq_div_div, ← Real.rpow_sub hr]
+    have he : (((b + 1 : ℕ) : ℝ) * ((3:ℝ)/4)) - (b:ℝ) = (3:ℝ)/4 - (b:ℝ)/4 := by
+      push_cast
+      ring
+    rw [he, Real.rpow_sub hr, div_right_comm]
+  have hpos4 : 0 < (p:ℝ)^((b:ℝ)/4) := Real.rpow_pos_of_pos hr _
+  have hexp2 : (b:ℝ)/3 - (b:ℝ)/4 = (b:ℝ)/12 := by ring
+  have hr43 : (p:ℝ)^((b:ℝ)/3) / (p:ℝ)^((b:ℝ)/4) = (p:ℝ)^((b:ℝ)/12) := by
+    rw [← Real.rpow_sub hr, hexp2]
+  have hF4 : ((p ^ (b + 1) : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ (b + 1)) : ℕ) : ℝ)
+      ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * M * (p:ℝ)^((b:ℝ)/12) := by
+    rw [hF3]
+    have h1 := div_le_div_of_nonneg_right hstep hpos4.le
+    rw [mul_div_assoc, hr43] at h1
+    exact h1
+  calc goldG (p ^ (b + 1))
+      = goldG (p ^ b) + ((p ^ (b + 1) : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ (b + 1)) : ℕ) : ℝ) :=
+        goldG_prime_pow_succ p b hp
+    _ ≤ M * (p:ℝ)^((b:ℝ)/12) + ((p:ℝ)^((1:ℝ)/12) - 1) * M * (p:ℝ)^((b:ℝ)/12) :=
+        by linarith [hF4, hIH]
+    _ = M * (p:ℝ)^((b:ℝ)/12) * (p:ℝ)^((1:ℝ)/12) := by ring
+    _ = M * (p:ℝ)^((b:ℝ)/12 + (1:ℝ)/12) := by rw [mul_assoc, ← Real.rpow_add hr]
+    _ = M * (p:ℝ)^(((b + 1 : ℕ) : ℝ)/12) := by
+        rw [show (b:ℝ)/12 + (1:ℝ)/12 = ((b + 1 : ℕ) : ℝ)/12 by push_cast; ring]
+
+theorem goldG_prime_pow_le (p : ℕ) (hp : Nat.Prime p) (M : ℝ) (a₀ : ℕ)
+    (ha₀ : 1 ≤ a₀) (hM : 0 ≤ M)
+    (hbase : ∀ b : ℕ, 1 ≤ b → b ≤ a₀ → goldG (p ^ b) ≤ M * (p:ℝ)^((b:ℝ)/12))
+    (hstep : (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1)
+      ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * M * (p:ℝ)^((a₀:ℝ)/3)) :
+    ∀ a : ℕ, 1 ≤ a → goldG (p ^ a) ≤ M * (p:ℝ)^((a:ℝ)/12) := by
+  have hp1' : 1 < (p:ℝ) := by exact_mod_cast hp.one_lt
+  intro a
+  induction a using Nat.strongRecOn with
+  | ind a ih =>
+    intro ha1
+    by_cases hle : a ≤ a₀
+    · exact hbase a ha1 hle
+    · have hagt : a₀ < a := by omega
+      obtain ⟨b, hb⟩ : ∃ b, a = b + 1 := ⟨a - 1, by omega⟩
+      have hb1 : 1 ≤ b := by omega
+      have hba₀ : a₀ ≤ b := by omega
+      have hdiv : (a₀:ℝ)/3 ≤ (b:ℝ)/3 :=
+        div_le_div_of_nonneg_right (by exact_mod_cast hba₀) (by norm_num)
+      have hexp : (p:ℝ)^((a₀:ℝ)/3) ≤ (p:ℝ)^((b:ℝ)/3) :=
+        (Real.rpow_le_rpow_left_iff hp1').mpr hdiv
+      have hr12 : 1 ≤ (p:ℝ)^((1:ℝ)/12) := by
+        have h := (Real.rpow_le_rpow_left_iff hp1').mpr (show (0:ℝ) ≤ (1:ℝ)/12 by norm_num)
+        rwa [Real.rpow_zero] at h
+      have hX : 0 ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * M := by
+        apply mul_nonneg _ hM
+        linarith
+      have hstep' : (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1)
+          ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * M * (p:ℝ)^((b:ℝ)/3) :=
+        le_trans hstep (mul_le_mul_of_nonneg_left hexp hX)
+      rw [hb]
+      exact goldG_step p hp b M hstep' (ih b (by omega) hb1)
+
+/-! ### Product bound over all prime factors (strong induction on n) -/
+
+theorem goldG_le_prod (c : ℕ → ℝ) (hcn : ∀ q : ℕ, 0 ≤ c q)
+    (hloc : ∀ p : ℕ, Nat.Prime p → ∀ a : ℕ, 1 ≤ a → goldG (p ^ a) ≤ c p * (p:ℝ)^((a:ℝ)/12)) :
+    ∀ n : ℕ, 1 ≤ n → goldG n ≤ (∏ q ∈ Nat.primeFactors n, c q) * (n:ℝ)^((1:ℝ)/12) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro hn
+    rcases n with _ | _ | m
+    · omega
+    · rw [goldG_one, Nat.primeFactors_one, Finset.prod_empty]
+      norm_num
+    · have hn1 : m + 2 ≠ 1 := by omega
+      have hn0 : m + 2 ≠ 0 := by omega
+      have hnpos : 0 < m + 2 := by omega
+      obtain ⟨p, hp, hpdvd⟩ := Nat.ne_one_iff_exists_prime_dvd.mp hn1
+      obtain ⟨a, ha_def⟩ : ∃ a, a = (m + 2).factorization p := ⟨_, rfl⟩
+      have ha1 : 1 ≤ a := by
+        rw [ha_def]; exact (hp.dvd_iff_one_le_factorization hn0).mp hpdvd
+      have hpow : p ^ a ∣ m + 2 := (hp.pow_dvd_iff_le_factorization hn0).mpr (by rw [ha_def])
+      have hpa2 : 2 ≤ p ^ a := by
+        have h2 : 2 ≤ p := hp.one_lt
+        have h3 : p ≤ p ^ a := Nat.le_self_pow (Nat.ne_of_gt ha1) p
+        exact le_trans h2 h3
+      obtain ⟨m', hm'_def⟩ : ∃ m', m' = (m + 2) / p ^ a := ⟨_, rfl⟩
+      have hm1 : 1 ≤ m' := by
+        rw [hm'_def]; exact Nat.div_pos (Nat.le_of_dvd hnpos hpow) (Nat.pow_pos hp.pos)
+      have hm0 : m' ≠ 0 := Nat.ne_of_gt hm1
+      have hmlt : m' < m + 2 := by rw [hm'_def]; exact Nat.div_lt_self hnpos hpa2
+      have hmeq : p ^ a * m' = m + 2 := by
+        rw [hm'_def, mul_comm]; exact Nat.div_mul_cancel hpow
+      have hncop : ¬ p ∣ m' := by
+        intro hpm
+        obtain ⟨k, hk⟩ := hpm
+        have hdvd : p ^ (a + 1) ∣ m + 2 := ⟨k, by rw [← hmeq, hk]; ring⟩
+        have hle := (hp.pow_dvd_iff_le_factorization hn0).mp hdvd
+        rw [ha_def] at hle
+        omega
+      have hcop : Nat.Coprime p m' := hp.coprime_iff_not_dvd.mpr hncop
+      have hcoppow : Nat.Coprime (p ^ a) m' :=
+        (Nat.coprime_pow_left_iff (by omega) p m').mpr hcop
+      have hnpF : p ∉ Nat.primeFactors m' := fun h => hncop ((Nat.mem_primeFactors.mp h).2.1)
+      have hpF : Nat.primeFactors (m + 2) = insert p (Nat.primeFactors m') := by
+        rw [← hmeq, Nat.primeFactors_mul (pow_ne_zero a hp.ne_zero) hm0,
+          Nat.primeFactors_prime_pow (Nat.ne_of_gt ha1) hp, Finset.singleton_union]
+      have hIH := ih m' hmlt hm1
+      have hloc' := hloc p hp a ha1
+      rw [hpF, ← hmeq, goldG_mul hcoppow, Finset.prod_insert hnpF]
+      have hsplit : (((p ^ a) * m' : ℕ) : ℝ)^((1:ℝ)/12)
+          = ((p:ℝ)^((a:ℝ)/12)) * ((m' : ℕ) : ℝ)^((1:ℝ)/12) := by
+        rw [Nat.cast_mul, Real.mul_rpow (Nat.cast_nonneg _) (Nat.cast_nonneg _), Nat.cast_pow,
+          ← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg p)]
+        rw [show (a:ℝ) * ((1:ℝ)/12) = (a:ℝ)/12 by ring]
+      rw [hsplit]
+      have hGm : 0 ≤ goldG m' := le_of_lt (goldG_pos m' hm1)
+      have hcp : 0 ≤ c p * (p:ℝ)^((a:ℝ)/12) :=
+        mul_nonneg (hcn p) (Real.rpow_nonneg (Nat.cast_nonneg p) _)
+      calc goldG (p ^ a) * goldG m'
+          ≤ c p * (p:ℝ)^((a:ℝ)/12) * goldG m' := mul_le_mul_of_nonneg_right hloc' hGm
+        _ ≤ c p * (p:ℝ)^((a:ℝ)/12) *
+              ((∏ q ∈ Nat.primeFactors m', c q) * ((m' : ℕ) : ℝ)^((1:ℝ)/12)) :=
+            mul_le_mul_of_nonneg_left hIH hcp
+        _ = (c p * (∏ q ∈ Nat.primeFactors m', c q)) *
+              ((p:ℝ)^((a:ℝ)/12) * ((m' : ℕ) : ℝ)^((1:ℝ)/12)) := by ring
+
+/-! ### Tail lemma: φ(u) = u¹³ - u¹² - u⁹ - u + 1 is positive for u ≥ 53^(1/12) -/
+
+private theorem phi13_pos (u : ℝ) (hu : (139:ℝ)/100 ≤ u) :
+    0 < u^13 - u^12 - u^9 - u + 1 := by
+  have hdiff : ∀ v : ℝ, (139:ℝ)/100 ≤ v → 0 < 13*v^12 - 12*v^11 - 9*v^8 - 1 := by
+    intro v hv
+    have hp1 : ((139:ℝ)/100)^2 ≤ v^2 := by nlinarith
+    have hp3 : ((139:ℝ)/100)^3 ≤ v^3 := by nlinarith [hp1, hv]
+    have hp4 : ((139:ℝ)/100)^4 ≤ v^4 := by nlinarith [hp1, hp1]
+    have hp8 : ((139:ℝ)/100)^8 ≤ v^8 := by nlinarith [hp4, hp4]
+    have h3b : (607:ℝ)/100 ≤ 13 * v - 12 := by nlinarith
+    have h5 : ((139:ℝ)/100)^3 * ((607:ℝ)/100) ≤ v^3 * (13*v - 12) := by nlinarith [hp3, h3b]
+    have h6 : (730170733:ℝ)/100000000 ≤ v^3 * (13*v - 12) - 9 := by nlinarith [h5]
+    have h10 : ((139:ℝ)/100)^8 * ((730170733:ℝ)/100000000) ≤ v^8 * (v^3 * (13*v - 12) - 9) := by
+      nlinarith [hp8, h6]
+    have h11 : (1:ℝ) < ((139:ℝ)/100)^8 * ((730170733:ℝ)/100000000) := by norm_num
+    have h12 : 13*v^12 - 12*v^11 - 9*v^8 - 1 = v^8 * (v^3 * (13*v - 12) - 9) - 1 := by ring
+    rw [h12]
+    nlinarith [h10, h11]
+  have hd : ∀ v : ℝ, deriv (fun w => w^13 - w^12 - w^9 - w + 1) v
+      = 13*v^12 - 12*v^11 - 9*v^8 - 1 := by
+    intro v
+    have hid : HasDerivAt (fun w : ℝ => w) 1 v := hasDerivAt_id' v
+    have hfin := (((hid.pow 13).sub (hid.pow 12)).sub (hid.pow 9)).sub hid
+    exact ((hfin.add (hasDerivAt_const v 1)).congr_deriv (by ring)).deriv
+  have hderiv' : ∀ v ∈ interior (Set.Ici ((139:ℝ)/100)),
+      0 < deriv (fun w => w^13 - w^12 - w^9 - w + 1) v := by
+    intro v hv
+    have hv' : (139:ℝ)/100 < v := by rwa [interior_Ici] at hv
+    rw [hd v]
+    exact hdiff v (le_of_lt hv')
+  have hmono : StrictMonoOn (fun w => w^13 - w^12 - w^9 - w + 1) (Set.Ici ((139:ℝ)/100)) :=
+    strictMonoOn_of_deriv_pos (convex_Ici _) (by fun_prop) hderiv'
+  have hphi139 : 0 < ((139:ℝ)/100)^13 - ((139:ℝ)/100)^12 - ((139:ℝ)/100)^9 - (139:ℝ)/100 + 1 := by
+    norm_num
+  rcases eq_or_lt_of_le hu with heq | hlt
+  · rw [← heq]; exact hphi139
+  · linarith [hphi139, hmono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr (le_of_lt hlt)) hlt]
+
+/-! ### ★ : p^(3/4)/(p-1) ≤ p^(1/12) - 1 for p ≥ 53 -/
+
+theorem goldbachStar (p : ℕ) (hp : Nat.Prime p) (h53 : 53 ≤ p) :
+    (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1) ≤ (p:ℝ)^((1:ℝ)/12) - 1 := by
+  have hr : 0 < (p:ℝ) := by exact_mod_cast hp.pos
+  have hp1' : 1 < (p:ℝ) := by exact_mod_cast hp.one_lt
+  have hp34 : (p:ℝ)^((3:ℝ)/4) = ((p:ℝ)^((1:ℝ)/12))^9 := by
+    have h1 : ((1:ℝ)/12) * ((9:ℕ):ℝ) = (3:ℝ)/4 := by norm_num
+    have h2 : ((p:ℝ)^((1:ℝ)/12))^(((9:ℕ):ℝ)) = ((p:ℝ)^((1:ℝ)/12))^9 := Real.rpow_natCast _ 9
+    rw [← h1, Real.rpow_mul (Nat.cast_nonneg p), h2]
+  have hu12 : ((p:ℝ)^((1:ℝ)/12))^12 = (p:ℝ) := by
+    have h1 : ((1:ℝ)/12) * ((12:ℕ):ℝ) = 1 := by norm_num
+    have h2 : ((p:ℝ)^((1:ℝ)/12))^(((12:ℕ):ℝ)) = ((p:ℝ)^((1:ℝ)/12))^12 := Real.rpow_natCast _ 12
+    rw [← h2, ← Real.rpow_mul (Nat.cast_nonneg p), h1, Real.rpow_one]
+  have h53r : (53:ℝ) ≤ (p:ℝ) := by exact_mod_cast h53
+  have h53_139 : (139:ℝ)/100 ≤ (53:ℝ)^((1:ℝ)/12) := by
+    have h1 : ((139:ℝ)/100)^((12:ℝ)) ≤ (53:ℝ) := by norm_num
+    have h4 : (((139:ℝ)/100)^((12:ℝ)))^((1:ℝ)/12) ≤ (53:ℝ)^((1:ℝ)/12) :=
+      Real.rpow_le_rpow (by norm_num) h1 (by norm_num)
+    have hcol : (((139:ℝ)/100)^((12:ℝ)))^((1:ℝ)/12) = (139:ℝ)/100 := by
+      have h5 : (12:ℝ) * ((1:ℝ)/12) = 1 := by ring
+      rw [← Real.rpow_mul (by norm_num : 0 ≤ ((139:ℝ)/100)), h5, Real.rpow_one]
+    rw [hcol] at h4
+    exact h4
+  have hu53 : (53:ℝ)^((1:ℝ)/12) ≤ (p:ℝ)^((1:ℝ)/12) :=
+    Real.rpow_le_rpow (by norm_num) h53r (by norm_num)
+  have h139u : (139:ℝ)/100 ≤ (p:ℝ)^((1:ℝ)/12) := le_trans h53_139 hu53
+  have hphi : 0 ≤ ((p:ℝ)^((1:ℝ)/12))^13 - ((p:ℝ)^((1:ℝ)/12))^12
+      - ((p:ℝ)^((1:ℝ)/12))^9 - (p:ℝ)^((1:ℝ)/12) + 1 :=
+    le_of_lt (phi13_pos _ h139u)
+  have hfact : ((p:ℝ)^((1:ℝ)/12))^13 - ((p:ℝ)^((1:ℝ)/12))^12 - (p:ℝ)^((1:ℝ)/12) + 1
+      = (((p:ℝ)^((1:ℝ)/12)) - 1) * (((p:ℝ)^((1:ℝ)/12))^12 - 1) := by
+    ring
+  have hstep : ((p:ℝ)^((1:ℝ)/12))^9
+      ≤ (((p:ℝ)^((1:ℝ)/12)) - 1) * (((p:ℝ)^((1:ℝ)/12))^12 - 1) := by
+    linarith [hphi, hfact]
+  have hu12m1 : ((p:ℝ)^((1:ℝ)/12))^12 - 1 = (p:ℝ) - 1 := by rw [hu12]
+  have hpos : 0 < ((p:ℝ)^((1:ℝ)/12))^12 - 1 := by linarith [hu12, hp1']
+  rw [hp34, ← hu12m1]
+  exact (div_le_iff₀ hpos).mpr hstep
+
+/-! ### Tail bound: goldG (p^a) ≤ p^(a/12) for p ≥ 53 -/
+
+theorem goldG_tail (p : ℕ) (hp : Nat.Prime p) (h53 : 53 ≤ p) :
+    ∀ a : ℕ, 1 ≤ a → goldG (p ^ a) ≤ (p:ℝ)^((a:ℝ)/12) := by
+  have hr12 : 1 ≤ (p:ℝ)^((1:ℝ)/12) := by
+    have h : (1:ℝ)^((1:ℝ)/12) ≤ (p:ℝ)^((1:ℝ)/12) :=
+      Real.rpow_le_rpow (by norm_num) (by exact_mod_cast (le_of_lt hp.one_lt)) (by norm_num)
+    rwa [Real.one_rpow] at h
+  have hr13 : 1 ≤ (p:ℝ)^((1:ℝ)/3) := by
+    have h : (1:ℝ)^((1:ℝ)/3) ≤ (p:ℝ)^((1:ℝ)/3) :=
+      Real.rpow_le_rpow (by norm_num) (by exact_mod_cast (le_of_lt hp.one_lt)) (by norm_num)
+    rwa [Real.one_rpow] at h
+  have hr12pos : 0 ≤ (p:ℝ)^((1:ℝ)/12) - 1 := by linarith [hr12]
+  have hbase : ∀ b : ℕ, 1 ≤ b → b ≤ 1 → goldG (p ^ b) ≤ 1 * (p:ℝ)^((b:ℝ)/12) := by
+    intro b hb1 hb0
+    have hb : b = 1 := by omega
+    subst hb
+    rw [goldG_prime_pow p 1 hp, Finset.sum_range_succ, Finset.sum_range_one, one_mul]
+    have h0 : ((p ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ 0) : ℕ) : ℝ) = 1 := by
+      rw [Nat.pow_zero, Nat.totient_one]
+      norm_num
+    have h1 : ((p ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ 1) : ℕ) : ℝ)
+        = (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1) := by
+      have e1 : ((p ^ 1 : ℕ) : ℝ) = (p:ℝ) := by simp
+      have e2 : (Nat.totient (p ^ 1) : ℕ) = p - 1 := by rw [Nat.pow_one, Nat.totient_prime hp]
+      rw [e1, e2, Nat.cast_sub (by omega)]
+      norm_num
+    rw [h0, h1]
+    push_cast
+    linarith [goldbachStar p hp h53]
+  have hstep : (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1)
+      ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * 1 * (p:ℝ)^((1:ℝ)/3) := by
+    calc (p:ℝ)^((3:ℝ)/4) / ((p:ℝ) - 1) ≤ (p:ℝ)^((1:ℝ)/12) - 1 := goldbachStar p hp h53
+      _ = ((p:ℝ)^((1:ℝ)/12) - 1) * 1 := by ring
+      _ ≤ ((p:ℝ)^((1:ℝ)/12) - 1) * (p:ℝ)^((1:ℝ)/3) := mul_le_mul_of_nonneg_left hr13 hr12pos
+      _ = ((p:ℝ)^((1:ℝ)/12) - 1) * 1 * (p:ℝ)^((1:ℝ)/3) := by ring
+  intro a ha
+  have key := goldG_prime_pow_le p hp 1 1 (by norm_num) (by norm_num) hbase hstep
+  have h := key a ha
+  rwa [one_mul] at h
+
+/-! ### rpow bridges for the finite goldG table -/
+
+theorem rpow_fourth_mul_le {x H : ℝ} (hx : 0 ≤ x) (hH : 0 ≤ H) (h : x ≤ H ^ 4) (k : ℕ) :
+    x ^ (((k:ℕ):ℝ) / 4) ≤ H ^ k := by
+  have hp14 : x ^ ((1:ℝ)/4) ≤ H := by
+    have h1 : x ^ ((1:ℝ)/4) ≤ (H ^ 4) ^ ((1:ℝ)/4) := Real.rpow_le_rpow hx h (by norm_num)
+    have h2 : (H ^ 4) ^ ((1:ℝ)/4) = H := by
+      rw [← Real.rpow_natCast H 4, ← Real.rpow_mul hH,
+        show ((4:ℕ):ℝ) * ((1:ℝ)/4) = 1 by norm_num, Real.rpow_one]
+    rw [h2] at h1
+    exact h1
+  have hsplit : x ^ (((k:ℕ):ℝ)/4) = (x ^ ((1:ℝ)/4)) ^ k := by
+    rw [show ((k:ℕ):ℝ)/4 = ((1:ℝ)/4) * ((k:ℕ):ℝ) by push_cast; ring,
+      Real.rpow_mul hx, Real.rpow_natCast]
+  rw [hsplit]
+  exact pow_le_pow_left₀ (Real.rpow_nonneg hx _) hp14 k
+
+theorem le_rpow_twelfth (x : ℝ) (hx : 0 ≤ x) (y : ℝ) (h : x ^ 12 ≤ y) : x ≤ y ^ ((1:ℝ)/12) := by
+  have h1 : (x ^ 12) ^ ((1:ℝ)/12) ≤ y ^ ((1:ℝ)/12) :=
+    Real.rpow_le_rpow (pow_nonneg hx 12) h (by norm_num)
+  have h2 : (x ^ 12) ^ ((1:ℝ)/12) = x := by
+    rw [← Real.rpow_natCast x 12, ← Real.rpow_mul hx,
+      show ((12:ℕ):ℝ) * ((1:ℝ)/12) = 1 by norm_num, Real.rpow_one]
+  rw [← h2]
+  exact h1
+
+theorem rpow_inv_twelve (x : ℝ) (hx : 0 ≤ x) (k : ℕ) :
+    (x ^ ((1:ℝ)/12)) ^ k = x ^ (((k:ℕ):ℝ) / 12) := by
+  rw [← Real.rpow_natCast (x ^ ((1:ℝ)/12)) k, ← Real.rpow_mul hx,
+    show ((1:ℝ)/12) * ((k:ℕ):ℝ) = ((k:ℕ):ℝ) / 12 by push_cast; ring]
+
+theorem goldG_term_le (p i : ℕ) (hp : Nat.Prime p) (hi : 1 ≤ i) (H : ℝ) (hH : 0 ≤ H)
+    (h4 : (p:ℝ) ≤ H ^ 4) :
+    ((p ^ i : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (p ^ i) : ℕ) : ℝ)
+      ≤ H ^ (3 * i) / ((p ^ (i - 1) * (p - 1) : ℕ) : ℝ) := by
+  obtain ⟨j, hj⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  subst hj
+  have hden : ((Nat.totient (p ^ (j + 1)) : ℕ) : ℝ) = ((p ^ j * (p - 1) : ℕ) : ℝ) := by
+    rw [Nat.totient_prime_pow_succ hp j]
+  rw [hden]
+  have hppos : 0 < (p:ℝ) := by exact_mod_cast hp.pos
+  have hdenpos : 0 < ((p ^ j * (p - 1) : ℕ) : ℝ) := by
+    exact_mod_cast Nat.mul_pos (Nat.pow_pos hp.pos) (by have := hp.one_lt; omega)
+  have hnum : ((p ^ (j + 1) : ℕ) : ℝ)^((3:ℝ)/4) = (p:ℝ)^(((j + 1:ℕ):ℝ) * ((3:ℝ)/4)) := by
+    rw [Nat.cast_pow, ← Real.rpow_natCast, Real.rpow_mul (Nat.cast_nonneg p)]
+  have hsplit : (p:ℝ)^(((j + 1:ℕ):ℝ) * ((3:ℝ)/4)) = ((p:ℝ)^((1:ℝ)/4))^((3 * (j + 1):ℕ)) := by
+    have e1 : (p:ℝ)^(((j + 1:ℕ):ℝ) * ((3:ℝ)/4)) = (p:ℝ)^(((1:ℝ)/4) * ((3 * (j + 1):ℕ):ℝ)) := by
+      rw [show ((j + 1:ℕ):ℝ) * ((3:ℝ)/4) = ((1:ℝ)/4) * ((3 * (j + 1):ℕ):ℝ) by push_cast; ring]
+    rw [e1, Real.rpow_mul (Nat.cast_nonneg p), Real.rpow_natCast]
+  have hp14 : (p:ℝ)^((1:ℝ)/4) ≤ H := by
+    have h1 : (p:ℝ)^((1:ℝ)/4) ≤ (H ^ 4)^((1:ℝ)/4) := Real.rpow_le_rpow hppos.le h4 (by norm_num)
+    have h2 : (H ^ 4)^((1:ℝ)/4) = H := by
+      rw [← Real.rpow_natCast H 4, ← Real.rpow_mul hH,
+        show ((4:ℕ):ℝ) * ((1:ℝ)/4) = 1 by norm_num, Real.rpow_one]
+    rw [h2] at h1
+    exact h1
+  have hpow : ((p:ℝ)^((1:ℝ)/4))^((3 * (j + 1):ℕ)) ≤ H^((3 * (j + 1):ℕ)) :=
+    pow_le_pow_left₀ (Real.rpow_nonneg hppos.le _) hp14 (3 * (j + 1))
+  calc ((p ^ (j + 1) : ℕ) : ℝ)^((3:ℝ)/4) / ((p ^ j * (p - 1) : ℕ) : ℝ)
+      = (p:ℝ)^(((j + 1:ℕ):ℝ) * ((3:ℝ)/4)) / ((p ^ j * (p - 1) : ℕ) : ℝ) := by rw [hnum]
+    _ = ((p:ℝ)^((1:ℝ)/4))^((3 * (j + 1):ℕ)) / ((p ^ j * (p - 1) : ℕ) : ℝ) := by rw [hsplit]
+    _ ≤ H^((3 * (j + 1):ℕ)) / ((p ^ j * (p - 1) : ℕ) : ℝ) :=
+        div_le_div_of_nonneg_right hpow hdenpos.le
+
+theorem goldG_chk_2_1 :
+    goldG (2 ^ 1) ≤ ((563:ℝ)/100) * (2:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 1 ≤ (2:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 1) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_2 :
+    goldG (2 ^ 2) ≤ ((563:ℝ)/100) * (2:ℝ)^(((2:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 2 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 2) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 2 ≤ (2:ℝ)^(((2:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 2]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 2
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 2) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((2:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_3 :
+    goldG (2 ^ 3) ≤ ((563:ℝ)/100) * (2:ℝ)^(((3:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 3 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h3 : ((2 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 3) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*3) / ((2 ^ (3-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 3 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*3) / (((2 ^ (3-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 3) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 3 ≤ (2:ℝ)^(((3:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 3]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 3
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 3) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((3:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_4 :
+    goldG (2 ^ 4) ≤ ((563:ℝ)/100) * (2:ℝ)^(((4:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 4 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h3 : ((2 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 3) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*3) / ((2 ^ (3-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 3 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h4 : ((2 ^ 4 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 4) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*4) / ((2 ^ (4-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 4 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*3) / (((2 ^ (3-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*4) / (((2 ^ (4-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 4) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 4 ≤ (2:ℝ)^(((4:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 4]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 4
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 4) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((4:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_5 :
+    goldG (2 ^ 5) ≤ ((563:ℝ)/100) * (2:ℝ)^(((5:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 5 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h3 : ((2 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 3) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*3) / ((2 ^ (3-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 3 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h4 : ((2 ^ 4 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 4) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*4) / ((2 ^ (4-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 4 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h5 : ((2 ^ 5 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 5) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*5) / ((2 ^ (5-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 5 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*3) / (((2 ^ (3-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*4) / (((2 ^ (4-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*5) / (((2 ^ (5-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 5) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 5 ≤ (2:ℝ)^(((5:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 5]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 5
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 5) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((5:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_6 :
+    goldG (2 ^ 6) ≤ ((563:ℝ)/100) * (2:ℝ)^(((6:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 6 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h3 : ((2 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 3) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*3) / ((2 ^ (3-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 3 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h4 : ((2 ^ 4 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 4) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*4) / ((2 ^ (4-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 4 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h5 : ((2 ^ 5 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 5) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*5) / ((2 ^ (5-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 5 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h6 : ((2 ^ 6 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 6) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*6) / ((2 ^ (6-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 6 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*3) / (((2 ^ (3-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*4) / (((2 ^ (4-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*5) / (((2 ^ (5-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*6) / (((2 ^ (6-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 6) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 6 ≤ (2:ℝ)^(((6:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 6]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 6
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 6) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((6:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_2_7 :
+    goldG (2 ^ 7) ≤ ((563:ℝ)/100) * (2:ℝ)^(((7:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 2 := by decide
+  rw [goldG_prime_pow 2 7 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((2 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((2 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 1) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*1) / ((2 ^ (1-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 1 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h2 : ((2 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 2) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*2) / ((2 ^ (2-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 2 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h3 : ((2 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 3) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*3) / ((2 ^ (3-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 3 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h4 : ((2 ^ 4 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 4) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*4) / ((2 ^ (4-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 4 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h5 : ((2 ^ 5 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 5) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*5) / ((2 ^ (5-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 5 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h6 : ((2 ^ 6 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 6) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*6) / ((2 ^ (6-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 6 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have h7 : ((2 ^ 7 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (2 ^ 7) : ℕ) : ℝ)
+      ≤ (((118921:ℝ)/100000))^(3*7) / ((2 ^ (7-1) * (2-1) : ℕ) : ℝ) :=
+    goldG_term_le 2 7 hp (by norm_num) (((118921:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((118921:ℝ)/100000))^(3*1) / (((2 ^ (1-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*2) / (((2 ^ (2-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*3) / (((2 ^ (3-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*4) / (((2 ^ (4-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*5) / (((2 ^ (5-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*6) / (((2 ^ (6-1) * (2-1) : ℕ) : ℝ)) + (((118921:ℝ)/100000))^(3*7) / (((2 ^ (7-1) * (2-1) : ℕ) : ℝ)) ≤ ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 7) := by norm_num
+  have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+  have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+  have hlo : (((52973:ℝ)/50000)) ^ 7 ≤ (2:ℝ)^(((7:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (2:ℝ) (by norm_num) 7]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 7
+  have hfin : ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 7) ≤ ((563:ℝ)/100) * ((2:ℝ)^(((7:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_3_1 :
+    goldG (3 ^ 1) ≤ ((289:ℝ)/100) * (3:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 3 := by decide
+  rw [goldG_prime_pow 3 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((3 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((3 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 1) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*1) / ((3 ^ (1-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 1 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((16451:ℝ)/12500))^(3*1) / (((3 ^ (1-1) * (3-1) : ℕ) : ℝ)) ≤ ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((289:ℝ)/100) := by norm_num
+  have hlo12 : ((109587:ℝ)/100000) ≤ (3:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((109587:ℝ)/100000)) (by norm_num) (3:ℝ) (by norm_num)
+  have hlo : (((109587:ℝ)/100000)) ^ 1 ≤ (3:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (3:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 1) ≤ ((289:ℝ)/100) * ((3:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_3_2 :
+    goldG (3 ^ 2) ≤ ((289:ℝ)/100) * (3:ℝ)^(((2:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 3 := by decide
+  rw [goldG_prime_pow 3 2 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((3 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((3 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 1) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*1) / ((3 ^ (1-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 1 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h2 : ((3 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 2) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*2) / ((3 ^ (2-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 2 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((16451:ℝ)/12500))^(3*1) / (((3 ^ (1-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*2) / (((3 ^ (2-1) * (3-1) : ℕ) : ℝ)) ≤ ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 2) := by norm_num
+  have hMpos : 0 ≤ ((289:ℝ)/100) := by norm_num
+  have hlo12 : ((109587:ℝ)/100000) ≤ (3:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((109587:ℝ)/100000)) (by norm_num) (3:ℝ) (by norm_num)
+  have hlo : (((109587:ℝ)/100000)) ^ 2 ≤ (3:ℝ)^(((2:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (3:ℝ) (by norm_num) 2]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 2
+  have hfin : ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 2) ≤ ((289:ℝ)/100) * ((3:ℝ)^(((2:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_3_3 :
+    goldG (3 ^ 3) ≤ ((289:ℝ)/100) * (3:ℝ)^(((3:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 3 := by decide
+  rw [goldG_prime_pow 3 3 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((3 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((3 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 1) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*1) / ((3 ^ (1-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 1 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h2 : ((3 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 2) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*2) / ((3 ^ (2-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 2 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h3 : ((3 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 3) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*3) / ((3 ^ (3-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 3 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((16451:ℝ)/12500))^(3*1) / (((3 ^ (1-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*2) / (((3 ^ (2-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*3) / (((3 ^ (3-1) * (3-1) : ℕ) : ℝ)) ≤ ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 3) := by norm_num
+  have hMpos : 0 ≤ ((289:ℝ)/100) := by norm_num
+  have hlo12 : ((109587:ℝ)/100000) ≤ (3:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((109587:ℝ)/100000)) (by norm_num) (3:ℝ) (by norm_num)
+  have hlo : (((109587:ℝ)/100000)) ^ 3 ≤ (3:ℝ)^(((3:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (3:ℝ) (by norm_num) 3]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 3
+  have hfin : ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 3) ≤ ((289:ℝ)/100) * ((3:ℝ)^(((3:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_3_4 :
+    goldG (3 ^ 4) ≤ ((289:ℝ)/100) * (3:ℝ)^(((4:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 3 := by decide
+  rw [goldG_prime_pow 3 4 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((3 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((3 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 1) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*1) / ((3 ^ (1-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 1 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h2 : ((3 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 2) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*2) / ((3 ^ (2-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 2 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h3 : ((3 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 3) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*3) / ((3 ^ (3-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 3 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have h4 : ((3 ^ 4 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (3 ^ 4) : ℕ) : ℝ)
+      ≤ (((16451:ℝ)/12500))^(3*4) / ((3 ^ (4-1) * (3-1) : ℕ) : ℝ) :=
+    goldG_term_le 3 4 hp (by norm_num) (((16451:ℝ)/12500)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((16451:ℝ)/12500))^(3*1) / (((3 ^ (1-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*2) / (((3 ^ (2-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*3) / (((3 ^ (3-1) * (3-1) : ℕ) : ℝ)) + (((16451:ℝ)/12500))^(3*4) / (((3 ^ (4-1) * (3-1) : ℕ) : ℝ)) ≤ ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 4) := by norm_num
+  have hMpos : 0 ≤ ((289:ℝ)/100) := by norm_num
+  have hlo12 : ((109587:ℝ)/100000) ≤ (3:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((109587:ℝ)/100000)) (by norm_num) (3:ℝ) (by norm_num)
+  have hlo : (((109587:ℝ)/100000)) ^ 4 ≤ (3:ℝ)^(((4:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (3:ℝ) (by norm_num) 4]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 4
+  have hfin : ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 4) ≤ ((289:ℝ)/100) * ((3:ℝ)^(((4:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_5_1 :
+    goldG (5 ^ 1) ≤ ((93:ℝ)/50) * (5:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 5 := by decide
+  rw [goldG_prime_pow 5 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((5 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((5 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 1) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*1) / ((5 ^ (1-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 1 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((29907:ℝ)/20000))^(3*1) / (((5 ^ (1-1) * (5-1) : ℕ) : ℝ)) ≤ ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((93:ℝ)/50) := by norm_num
+  have hlo12 : ((7147:ℝ)/6250) ≤ (5:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((7147:ℝ)/6250)) (by norm_num) (5:ℝ) (by norm_num)
+  have hlo : (((7147:ℝ)/6250)) ^ 1 ≤ (5:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (5:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 1) ≤ ((93:ℝ)/50) * ((5:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_5_2 :
+    goldG (5 ^ 2) ≤ ((93:ℝ)/50) * (5:ℝ)^(((2:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 5 := by decide
+  rw [goldG_prime_pow 5 2 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((5 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((5 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 1) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*1) / ((5 ^ (1-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 1 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have h2 : ((5 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 2) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*2) / ((5 ^ (2-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 2 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((29907:ℝ)/20000))^(3*1) / (((5 ^ (1-1) * (5-1) : ℕ) : ℝ)) + (((29907:ℝ)/20000))^(3*2) / (((5 ^ (2-1) * (5-1) : ℕ) : ℝ)) ≤ ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 2) := by norm_num
+  have hMpos : 0 ≤ ((93:ℝ)/50) := by norm_num
+  have hlo12 : ((7147:ℝ)/6250) ≤ (5:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((7147:ℝ)/6250)) (by norm_num) (5:ℝ) (by norm_num)
+  have hlo : (((7147:ℝ)/6250)) ^ 2 ≤ (5:ℝ)^(((2:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (5:ℝ) (by norm_num) 2]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 2
+  have hfin : ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 2) ≤ ((93:ℝ)/50) * ((5:ℝ)^(((2:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_5_3 :
+    goldG (5 ^ 3) ≤ ((93:ℝ)/50) * (5:ℝ)^(((3:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 5 := by decide
+  rw [goldG_prime_pow 5 3 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((5 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((5 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 1) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*1) / ((5 ^ (1-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 1 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have h2 : ((5 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 2) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*2) / ((5 ^ (2-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 2 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have h3 : ((5 ^ 3 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (5 ^ 3) : ℕ) : ℝ)
+      ≤ (((29907:ℝ)/20000))^(3*3) / ((5 ^ (3-1) * (5-1) : ℕ) : ℝ) :=
+    goldG_term_le 5 3 hp (by norm_num) (((29907:ℝ)/20000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((29907:ℝ)/20000))^(3*1) / (((5 ^ (1-1) * (5-1) : ℕ) : ℝ)) + (((29907:ℝ)/20000))^(3*2) / (((5 ^ (2-1) * (5-1) : ℕ) : ℝ)) + (((29907:ℝ)/20000))^(3*3) / (((5 ^ (3-1) * (5-1) : ℕ) : ℝ)) ≤ ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 3) := by norm_num
+  have hMpos : 0 ≤ ((93:ℝ)/50) := by norm_num
+  have hlo12 : ((7147:ℝ)/6250) ≤ (5:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((7147:ℝ)/6250)) (by norm_num) (5:ℝ) (by norm_num)
+  have hlo : (((7147:ℝ)/6250)) ^ 3 ≤ (5:ℝ)^(((3:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (5:ℝ) (by norm_num) 3]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 3
+  have hfin : ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 3) ≤ ((93:ℝ)/50) * ((5:ℝ)^(((3:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_7_1 :
+    goldG (7 ^ 1) ≤ ((157:ℝ)/100) * (7:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 7 := by decide
+  rw [goldG_prime_pow 7 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((7 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (7 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((7 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (7 ^ 1) : ℕ) : ℝ)
+      ≤ (((81329:ℝ)/50000))^(3*1) / ((7 ^ (1-1) * (7-1) : ℕ) : ℝ) :=
+    goldG_term_le 7 1 hp (by norm_num) (((81329:ℝ)/50000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((81329:ℝ)/50000))^(3*1) / (((7 ^ (1-1) * (7-1) : ℕ) : ℝ)) ≤ ((157:ℝ)/100) * ((((29401:ℝ)/25000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((157:ℝ)/100) := by norm_num
+  have hlo12 : ((29401:ℝ)/25000) ≤ (7:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((29401:ℝ)/25000)) (by norm_num) (7:ℝ) (by norm_num)
+  have hlo : (((29401:ℝ)/25000)) ^ 1 ≤ (7:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (7:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((157:ℝ)/100) * ((((29401:ℝ)/25000)) ^ 1) ≤ ((157:ℝ)/100) * ((7:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_7_2 :
+    goldG (7 ^ 2) ≤ ((157:ℝ)/100) * (7:ℝ)^(((2:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 7 := by decide
+  rw [goldG_prime_pow 7 2 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((7 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (7 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((7 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (7 ^ 1) : ℕ) : ℝ)
+      ≤ (((81329:ℝ)/50000))^(3*1) / ((7 ^ (1-1) * (7-1) : ℕ) : ℝ) :=
+    goldG_term_le 7 1 hp (by norm_num) (((81329:ℝ)/50000)) (by norm_num) (by norm_num)
+  have h2 : ((7 ^ 2 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (7 ^ 2) : ℕ) : ℝ)
+      ≤ (((81329:ℝ)/50000))^(3*2) / ((7 ^ (2-1) * (7-1) : ℕ) : ℝ) :=
+    goldG_term_le 7 2 hp (by norm_num) (((81329:ℝ)/50000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((81329:ℝ)/50000))^(3*1) / (((7 ^ (1-1) * (7-1) : ℕ) : ℝ)) + (((81329:ℝ)/50000))^(3*2) / (((7 ^ (2-1) * (7-1) : ℕ) : ℝ)) ≤ ((157:ℝ)/100) * ((((29401:ℝ)/25000)) ^ 2) := by norm_num
+  have hMpos : 0 ≤ ((157:ℝ)/100) := by norm_num
+  have hlo12 : ((29401:ℝ)/25000) ≤ (7:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((29401:ℝ)/25000)) (by norm_num) (7:ℝ) (by norm_num)
+  have hlo : (((29401:ℝ)/25000)) ^ 2 ≤ (7:ℝ)^(((2:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (7:ℝ) (by norm_num) 2]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 2
+  have hfin : ((157:ℝ)/100) * ((((29401:ℝ)/25000)) ^ 2) ≤ ((157:ℝ)/100) * ((7:ℝ)^(((2:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_11_1 :
+    goldG (11 ^ 1) ≤ ((33:ℝ)/25) * (11:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 11 := by decide
+  rw [goldG_prime_pow 11 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((11 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (11 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((11 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (11 ^ 1) : ℕ) : ℝ)
+      ≤ (((182117:ℝ)/100000))^(3*1) / ((11 ^ (1-1) * (11-1) : ℕ) : ℝ) :=
+    goldG_term_le 11 1 hp (by norm_num) (((182117:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((182117:ℝ)/100000))^(3*1) / (((11 ^ (1-1) * (11-1) : ℕ) : ℝ)) ≤ ((33:ℝ)/25) * ((((61059:ℝ)/50000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((33:ℝ)/25) := by norm_num
+  have hlo12 : ((61059:ℝ)/50000) ≤ (11:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((61059:ℝ)/50000)) (by norm_num) (11:ℝ) (by norm_num)
+  have hlo : (((61059:ℝ)/50000)) ^ 1 ≤ (11:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (11:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((33:ℝ)/25) * ((((61059:ℝ)/50000)) ^ 1) ≤ ((33:ℝ)/25) * ((11:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_13_1 :
+    goldG (13 ^ 1) ≤ ((127:ℝ)/100) * (13:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 13 := by decide
+  rw [goldG_prime_pow 13 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((13 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (13 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((13 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (13 ^ 1) : ℕ) : ℝ)
+      ≤ (((189883:ℝ)/100000))^(3*1) / ((13 ^ (1-1) * (13-1) : ℕ) : ℝ) :=
+    goldG_term_le 13 1 hp (by norm_num) (((189883:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((189883:ℝ)/100000))^(3*1) / (((13 ^ (1-1) * (13-1) : ℕ) : ℝ)) ≤ ((127:ℝ)/100) * ((((12383:ℝ)/10000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((127:ℝ)/100) := by norm_num
+  have hlo12 : ((12383:ℝ)/10000) ≤ (13:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((12383:ℝ)/10000)) (by norm_num) (13:ℝ) (by norm_num)
+  have hlo : (((12383:ℝ)/10000)) ^ 1 ≤ (13:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (13:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((127:ℝ)/100) * ((((12383:ℝ)/10000)) ^ 1) ≤ ((127:ℝ)/100) * ((13:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_17_1 :
+    goldG (17 ^ 1) ≤ ((121:ℝ)/100) * (17:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 17 := by decide
+  rw [goldG_prime_pow 17 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((17 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (17 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((17 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (17 ^ 1) : ℕ) : ℝ)
+      ≤ (((40611:ℝ)/20000))^(3*1) / ((17 ^ (1-1) * (17-1) : ℕ) : ℝ) :=
+    goldG_term_le 17 1 hp (by norm_num) (((40611:ℝ)/20000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((40611:ℝ)/20000))^(3*1) / (((17 ^ (1-1) * (17-1) : ℕ) : ℝ)) ≤ ((121:ℝ)/100) * ((((12663:ℝ)/10000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((121:ℝ)/100) := by norm_num
+  have hlo12 : ((12663:ℝ)/10000) ≤ (17:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((12663:ℝ)/10000)) (by norm_num) (17:ℝ) (by norm_num)
+  have hlo : (((12663:ℝ)/10000)) ^ 1 ≤ (17:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (17:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((121:ℝ)/100) * ((((12663:ℝ)/10000)) ^ 1) ≤ ((121:ℝ)/100) * ((17:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_19_1 :
+    goldG (19 ^ 1) ≤ ((59:ℝ)/50) * (19:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 19 := by decide
+  rw [goldG_prime_pow 19 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((19 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (19 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((19 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (19 ^ 1) : ℕ) : ℝ)
+      ≤ (((10439:ℝ)/5000))^(3*1) / ((19 ^ (1-1) * (19-1) : ℕ) : ℝ) :=
+    goldG_term_le 19 1 hp (by norm_num) (((10439:ℝ)/5000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((10439:ℝ)/5000))^(3*1) / (((19 ^ (1-1) * (19-1) : ℕ) : ℝ)) ≤ ((59:ℝ)/50) * ((((127809:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((59:ℝ)/50) := by norm_num
+  have hlo12 : ((127809:ℝ)/100000) ≤ (19:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((127809:ℝ)/100000)) (by norm_num) (19:ℝ) (by norm_num)
+  have hlo : (((127809:ℝ)/100000)) ^ 1 ≤ (19:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (19:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((59:ℝ)/50) * ((((127809:ℝ)/100000)) ^ 1) ≤ ((59:ℝ)/50) * ((19:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_23_1 :
+    goldG (23 ^ 1) ≤ ((57:ℝ)/50) * (23:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 23 := by decide
+  rw [goldG_prime_pow 23 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((23 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (23 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((23 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (23 ^ 1) : ℕ) : ℝ)
+      ≤ (((109497:ℝ)/50000))^(3*1) / ((23 ^ (1-1) * (23-1) : ℕ) : ℝ) :=
+    goldG_term_le 23 1 hp (by norm_num) (((109497:ℝ)/50000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((109497:ℝ)/50000))^(3*1) / (((23 ^ (1-1) * (23-1) : ℕ) : ℝ)) ≤ ((57:ℝ)/50) * ((((6493:ℝ)/5000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((57:ℝ)/50) := by norm_num
+  have hlo12 : ((6493:ℝ)/5000) ≤ (23:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((6493:ℝ)/5000)) (by norm_num) (23:ℝ) (by norm_num)
+  have hlo : (((6493:ℝ)/5000)) ^ 1 ≤ (23:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (23:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((57:ℝ)/50) * ((((6493:ℝ)/5000)) ^ 1) ≤ ((57:ℝ)/50) * ((23:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_29_1 :
+    goldG (29 ^ 1) ≤ ((11:ℝ)/10) * (29:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 29 := by decide
+  rw [goldG_prime_pow 29 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((29 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (29 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((29 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (29 ^ 1) : ℕ) : ℝ)
+      ≤ (((11603:ℝ)/5000))^(3*1) / ((29 ^ (1-1) * (29-1) : ℕ) : ℝ) :=
+    goldG_term_le 29 1 hp (by norm_num) (((11603:ℝ)/5000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((11603:ℝ)/5000))^(3*1) / (((29 ^ (1-1) * (29-1) : ℕ) : ℝ)) ≤ ((11:ℝ)/10) * ((((132393:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((11:ℝ)/10) := by norm_num
+  have hlo12 : ((132393:ℝ)/100000) ≤ (29:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((132393:ℝ)/100000)) (by norm_num) (29:ℝ) (by norm_num)
+  have hlo : (((132393:ℝ)/100000)) ^ 1 ≤ (29:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (29:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((11:ℝ)/10) * ((((132393:ℝ)/100000)) ^ 1) ≤ ((11:ℝ)/10) * ((29:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_31_1 :
+    goldG (31 ^ 1) ≤ ((109:ℝ)/100) * (31:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 31 := by decide
+  rw [goldG_prime_pow 31 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((31 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (31 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((31 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (31 ^ 1) : ℕ) : ℝ)
+      ≤ (((117981:ℝ)/50000))^(3*1) / ((31 ^ (1-1) * (31-1) : ℕ) : ℝ) :=
+    goldG_term_le 31 1 hp (by norm_num) (((117981:ℝ)/50000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((117981:ℝ)/50000))^(3*1) / (((31 ^ (1-1) * (31-1) : ℕ) : ℝ)) ≤ ((109:ℝ)/100) * ((((133131:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((109:ℝ)/100) := by norm_num
+  have hlo12 : ((133131:ℝ)/100000) ≤ (31:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((133131:ℝ)/100000)) (by norm_num) (31:ℝ) (by norm_num)
+  have hlo : (((133131:ℝ)/100000)) ^ 1 ≤ (31:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (31:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((109:ℝ)/100) * ((((133131:ℝ)/100000)) ^ 1) ≤ ((109:ℝ)/100) * ((31:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_37_1 :
+    goldG (37 ^ 1) ≤ ((21:ℝ)/20) * (37:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 37 := by decide
+  rw [goldG_prime_pow 37 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((37 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (37 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((37 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (37 ^ 1) : ℕ) : ℝ)
+      ≤ (((246633:ℝ)/100000))^(3*1) / ((37 ^ (1-1) * (37-1) : ℕ) : ℝ) :=
+    goldG_term_le 37 1 hp (by norm_num) (((246633:ℝ)/100000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((246633:ℝ)/100000))^(3*1) / (((37 ^ (1-1) * (37-1) : ℕ) : ℝ)) ≤ ((21:ℝ)/20) * ((((33777:ℝ)/25000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((21:ℝ)/20) := by norm_num
+  have hlo12 : ((33777:ℝ)/25000) ≤ (37:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((33777:ℝ)/25000)) (by norm_num) (37:ℝ) (by norm_num)
+  have hlo : (((33777:ℝ)/25000)) ^ 1 ≤ (37:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (37:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((21:ℝ)/20) * ((((33777:ℝ)/25000)) ^ 1) ≤ ((21:ℝ)/20) * ((37:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_41_1 :
+    goldG (41 ^ 1) ≤ ((26:ℝ)/25) * (41:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 41 := by decide
+  rw [goldG_prime_pow 41 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((41 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (41 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((41 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (41 ^ 1) : ℕ) : ℝ)
+      ≤ (((63261:ℝ)/25000))^(3*1) / ((41 ^ (1-1) * (41-1) : ℕ) : ℝ) :=
+    goldG_term_le 41 1 hp (by norm_num) (((63261:ℝ)/25000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((63261:ℝ)/25000))^(3*1) / (((41 ^ (1-1) * (41-1) : ℕ) : ℝ)) ≤ ((26:ℝ)/25) * ((((136269:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((26:ℝ)/25) := by norm_num
+  have hlo12 : ((136269:ℝ)/100000) ≤ (41:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((136269:ℝ)/100000)) (by norm_num) (41:ℝ) (by norm_num)
+  have hlo : (((136269:ℝ)/100000)) ^ 1 ≤ (41:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (41:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((26:ℝ)/25) * ((((136269:ℝ)/100000)) ^ 1) ≤ ((26:ℝ)/25) * ((41:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_43_1 :
+    goldG (43 ^ 1) ≤ ((103:ℝ)/100) * (43:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 43 := by decide
+  rw [goldG_prime_pow 43 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((43 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (43 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((43 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (43 ^ 1) : ℕ) : ℝ)
+      ≤ (((10243:ℝ)/4000))^(3*1) / ((43 ^ (1-1) * (43-1) : ℕ) : ℝ) :=
+    goldG_term_le 43 1 hp (by norm_num) (((10243:ℝ)/4000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((10243:ℝ)/4000))^(3*1) / (((43 ^ (1-1) * (43-1) : ℕ) : ℝ)) ≤ ((103:ℝ)/100) * ((((136811:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((103:ℝ)/100) := by norm_num
+  have hlo12 : ((136811:ℝ)/100000) ≤ (43:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((136811:ℝ)/100000)) (by norm_num) (43:ℝ) (by norm_num)
+  have hlo : (((136811:ℝ)/100000)) ^ 1 ≤ (43:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (43:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((103:ℝ)/100) * ((((136811:ℝ)/100000)) ^ 1) ≤ ((103:ℝ)/100) * ((43:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_chk_47_1 :
+    goldG (47 ^ 1) ≤ ((101:ℝ)/100) * (47:ℝ)^(((1:ℕ):ℝ)/12) := by
+  have hp : Nat.Prime 47 := by decide
+  rw [goldG_prime_pow 47 1 hp]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero]
+  have h0 : ((47 ^ 0 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (47 ^ 0) : ℕ) : ℝ) = 1 := by
+    rw [Nat.pow_zero, Nat.totient_one]
+    norm_num
+  have h1 : ((47 ^ 1 : ℕ) : ℝ)^((3:ℝ)/4) / ((Nat.totient (47 ^ 1) : ℕ) : ℝ)
+      ≤ (((130917:ℝ)/50000))^(3*1) / ((47 ^ (1-1) * (47-1) : ℕ) : ℝ) :=
+    goldG_term_le 47 1 hp (by norm_num) (((130917:ℝ)/50000)) (by norm_num) (by norm_num)
+  have htot : (0:ℝ) + 1 + (((130917:ℝ)/50000))^(3*1) / (((47 ^ (1-1) * (47-1) : ℕ) : ℝ)) ≤ ((101:ℝ)/100) * ((((137829:ℝ)/100000)) ^ 1) := by norm_num
+  have hMpos : 0 ≤ ((101:ℝ)/100) := by norm_num
+  have hlo12 : ((137829:ℝ)/100000) ≤ (47:ℝ)^((1:ℝ)/12) :=
+    le_rpow_twelfth (((137829:ℝ)/100000)) (by norm_num) (47:ℝ) (by norm_num)
+  have hlo : (((137829:ℝ)/100000)) ^ 1 ≤ (47:ℝ)^(((1:ℕ):ℝ)/12) := by
+    rw [← rpow_inv_twelve (47:ℝ) (by norm_num) 1]
+    exact pow_le_pow_left₀ (by norm_num) hlo12 1
+  have hfin : ((101:ℝ)/100) * ((((137829:ℝ)/100000)) ^ 1) ≤ ((101:ℝ)/100) * ((47:ℝ)^(((1:ℕ):ℝ)/12)) :=
+    mul_le_mul_of_nonneg_left hlo hMpos
+  linarith [htot, hfin]
+
+theorem goldG_table_2 :
+    ∀ a : ℕ, 1 ≤ a → goldG (2 ^ a) ≤ ((563:ℝ)/100) * (2:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 2 (by decide) (((563:ℝ)/100)) 7 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_2_1
+    · exact goldG_chk_2_2
+    · exact goldG_chk_2_3
+    · exact goldG_chk_2_4
+    · exact goldG_chk_2_5
+    · exact goldG_chk_2_6
+    · exact goldG_chk_2_7
+  · have hp4 : (2:ℝ) ≤ (((118921:ℝ)/100000)) ^ 4 := by norm_num
+    have h34 : (2:ℝ)^((3:ℝ)/4) ≤ (((118921:ℝ)/100000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((52973:ℝ)/50000) ≤ (2:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((52973:ℝ)/50000)) (by norm_num) (2:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (2:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (2:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((563:ℝ)/100) := by norm_num
+    have e2 : (((52973:ℝ)/50000)) ^ 28 ≤ (2:ℝ)^(((7:ℕ):ℝ)/3) := by
+      have hexp : (2:ℝ)^(((7:ℕ):ℝ)/3) = (2:ℝ)^(((28:ℕ):ℝ)/12) := by
+        rw [show ((7:ℕ):ℝ)/3 = (((28:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (2:ℝ) (by norm_num) 28]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 28
+    calc (2:ℝ)^((3:ℝ)/4) / ((2:ℝ) - 1)
+        ≤ (((118921:ℝ)/100000)) ^ 3 / ((2:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((52973:ℝ)/50000) - 1) * ((563:ℝ)/100) * ((((52973:ℝ)/50000)) ^ 28) := by norm_num
+      _ ≤ ((2:ℝ)^((1:ℝ)/12) - 1) * ((563:ℝ)/100) * ((2:ℝ)^(((7:ℕ):ℝ)/3)) := by
+          have t1 : (((52973:ℝ)/50000) - 1) * ((563:ℝ)/100) ≤ ((2:ℝ)^((1:ℝ)/12) - 1) * ((563:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((52973:ℝ)/50000) - 1) * ((563:ℝ)/100)) * ((((52973:ℝ)/50000)) ^ 28)
+              ≤ (((2:ℝ)^((1:ℝ)/12) - 1) * ((563:ℝ)/100)) * ((((52973:ℝ)/50000)) ^ 28) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((2:ℝ)^((1:ℝ)/12) - 1) * ((563:ℝ)/100)) * ((((52973:ℝ)/50000)) ^ 28)
+              ≤ (((2:ℝ)^((1:ℝ)/12) - 1) * ((563:ℝ)/100)) * ((2:ℝ)^(((7:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_3 :
+    ∀ a : ℕ, 1 ≤ a → goldG (3 ^ a) ≤ ((289:ℝ)/100) * (3:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 3 (by decide) (((289:ℝ)/100)) 4 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_3_1
+    · exact goldG_chk_3_2
+    · exact goldG_chk_3_3
+    · exact goldG_chk_3_4
+  · have hp4 : (3:ℝ) ≤ (((16451:ℝ)/12500)) ^ 4 := by norm_num
+    have h34 : (3:ℝ)^((3:ℝ)/4) ≤ (((16451:ℝ)/12500)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((109587:ℝ)/100000) ≤ (3:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((109587:ℝ)/100000)) (by norm_num) (3:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (3:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (3:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((289:ℝ)/100) := by norm_num
+    have e2 : (((109587:ℝ)/100000)) ^ 16 ≤ (3:ℝ)^(((4:ℕ):ℝ)/3) := by
+      have hexp : (3:ℝ)^(((4:ℕ):ℝ)/3) = (3:ℝ)^(((16:ℕ):ℝ)/12) := by
+        rw [show ((4:ℕ):ℝ)/3 = (((16:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (3:ℝ) (by norm_num) 16]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 16
+    calc (3:ℝ)^((3:ℝ)/4) / ((3:ℝ) - 1)
+        ≤ (((16451:ℝ)/12500)) ^ 3 / ((3:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((109587:ℝ)/100000) - 1) * ((289:ℝ)/100) * ((((109587:ℝ)/100000)) ^ 16) := by norm_num
+      _ ≤ ((3:ℝ)^((1:ℝ)/12) - 1) * ((289:ℝ)/100) * ((3:ℝ)^(((4:ℕ):ℝ)/3)) := by
+          have t1 : (((109587:ℝ)/100000) - 1) * ((289:ℝ)/100) ≤ ((3:ℝ)^((1:ℝ)/12) - 1) * ((289:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((109587:ℝ)/100000) - 1) * ((289:ℝ)/100)) * ((((109587:ℝ)/100000)) ^ 16)
+              ≤ (((3:ℝ)^((1:ℝ)/12) - 1) * ((289:ℝ)/100)) * ((((109587:ℝ)/100000)) ^ 16) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((3:ℝ)^((1:ℝ)/12) - 1) * ((289:ℝ)/100)) * ((((109587:ℝ)/100000)) ^ 16)
+              ≤ (((3:ℝ)^((1:ℝ)/12) - 1) * ((289:ℝ)/100)) * ((3:ℝ)^(((4:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_5 :
+    ∀ a : ℕ, 1 ≤ a → goldG (5 ^ a) ≤ ((93:ℝ)/50) * (5:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 5 (by decide) (((93:ℝ)/50)) 3 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_5_1
+    · exact goldG_chk_5_2
+    · exact goldG_chk_5_3
+  · have hp4 : (5:ℝ) ≤ (((29907:ℝ)/20000)) ^ 4 := by norm_num
+    have h34 : (5:ℝ)^((3:ℝ)/4) ≤ (((29907:ℝ)/20000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((7147:ℝ)/6250) ≤ (5:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((7147:ℝ)/6250)) (by norm_num) (5:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (5:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (5:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((93:ℝ)/50) := by norm_num
+    have e2 : (((7147:ℝ)/6250)) ^ 12 ≤ (5:ℝ)^(((3:ℕ):ℝ)/3) := by
+      have hexp : (5:ℝ)^(((3:ℕ):ℝ)/3) = (5:ℝ)^(((12:ℕ):ℝ)/12) := by
+        rw [show ((3:ℕ):ℝ)/3 = (((12:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (5:ℝ) (by norm_num) 12]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 12
+    calc (5:ℝ)^((3:ℝ)/4) / ((5:ℝ) - 1)
+        ≤ (((29907:ℝ)/20000)) ^ 3 / ((5:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((7147:ℝ)/6250) - 1) * ((93:ℝ)/50) * ((((7147:ℝ)/6250)) ^ 12) := by norm_num
+      _ ≤ ((5:ℝ)^((1:ℝ)/12) - 1) * ((93:ℝ)/50) * ((5:ℝ)^(((3:ℕ):ℝ)/3)) := by
+          have t1 : (((7147:ℝ)/6250) - 1) * ((93:ℝ)/50) ≤ ((5:ℝ)^((1:ℝ)/12) - 1) * ((93:ℝ)/50) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((7147:ℝ)/6250) - 1) * ((93:ℝ)/50)) * ((((7147:ℝ)/6250)) ^ 12)
+              ≤ (((5:ℝ)^((1:ℝ)/12) - 1) * ((93:ℝ)/50)) * ((((7147:ℝ)/6250)) ^ 12) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((5:ℝ)^((1:ℝ)/12) - 1) * ((93:ℝ)/50)) * ((((7147:ℝ)/6250)) ^ 12)
+              ≤ (((5:ℝ)^((1:ℝ)/12) - 1) * ((93:ℝ)/50)) * ((5:ℝ)^(((3:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_7 :
+    ∀ a : ℕ, 1 ≤ a → goldG (7 ^ a) ≤ ((157:ℝ)/100) * (7:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 7 (by decide) (((157:ℝ)/100)) 2 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_7_1
+    · exact goldG_chk_7_2
+  · have hp4 : (7:ℝ) ≤ (((81329:ℝ)/50000)) ^ 4 := by norm_num
+    have h34 : (7:ℝ)^((3:ℝ)/4) ≤ (((81329:ℝ)/50000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((29401:ℝ)/25000) ≤ (7:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((29401:ℝ)/25000)) (by norm_num) (7:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (7:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (7:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((157:ℝ)/100) := by norm_num
+    have e2 : (((29401:ℝ)/25000)) ^ 8 ≤ (7:ℝ)^(((2:ℕ):ℝ)/3) := by
+      have hexp : (7:ℝ)^(((2:ℕ):ℝ)/3) = (7:ℝ)^(((8:ℕ):ℝ)/12) := by
+        rw [show ((2:ℕ):ℝ)/3 = (((8:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (7:ℝ) (by norm_num) 8]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 8
+    calc (7:ℝ)^((3:ℝ)/4) / ((7:ℝ) - 1)
+        ≤ (((81329:ℝ)/50000)) ^ 3 / ((7:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((29401:ℝ)/25000) - 1) * ((157:ℝ)/100) * ((((29401:ℝ)/25000)) ^ 8) := by norm_num
+      _ ≤ ((7:ℝ)^((1:ℝ)/12) - 1) * ((157:ℝ)/100) * ((7:ℝ)^(((2:ℕ):ℝ)/3)) := by
+          have t1 : (((29401:ℝ)/25000) - 1) * ((157:ℝ)/100) ≤ ((7:ℝ)^((1:ℝ)/12) - 1) * ((157:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((29401:ℝ)/25000) - 1) * ((157:ℝ)/100)) * ((((29401:ℝ)/25000)) ^ 8)
+              ≤ (((7:ℝ)^((1:ℝ)/12) - 1) * ((157:ℝ)/100)) * ((((29401:ℝ)/25000)) ^ 8) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((7:ℝ)^((1:ℝ)/12) - 1) * ((157:ℝ)/100)) * ((((29401:ℝ)/25000)) ^ 8)
+              ≤ (((7:ℝ)^((1:ℝ)/12) - 1) * ((157:ℝ)/100)) * ((7:ℝ)^(((2:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_11 :
+    ∀ a : ℕ, 1 ≤ a → goldG (11 ^ a) ≤ ((33:ℝ)/25) * (11:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 11 (by decide) (((33:ℝ)/25)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_11_1
+  · have hp4 : (11:ℝ) ≤ (((182117:ℝ)/100000)) ^ 4 := by norm_num
+    have h34 : (11:ℝ)^((3:ℝ)/4) ≤ (((182117:ℝ)/100000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((61059:ℝ)/50000) ≤ (11:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((61059:ℝ)/50000)) (by norm_num) (11:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (11:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (11:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((33:ℝ)/25) := by norm_num
+    have e2 : (((61059:ℝ)/50000)) ^ 4 ≤ (11:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (11:ℝ)^(((1:ℕ):ℝ)/3) = (11:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (11:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (11:ℝ)^((3:ℝ)/4) / ((11:ℝ) - 1)
+        ≤ (((182117:ℝ)/100000)) ^ 3 / ((11:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((61059:ℝ)/50000) - 1) * ((33:ℝ)/25) * ((((61059:ℝ)/50000)) ^ 4) := by norm_num
+      _ ≤ ((11:ℝ)^((1:ℝ)/12) - 1) * ((33:ℝ)/25) * ((11:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((61059:ℝ)/50000) - 1) * ((33:ℝ)/25) ≤ ((11:ℝ)^((1:ℝ)/12) - 1) * ((33:ℝ)/25) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((61059:ℝ)/50000) - 1) * ((33:ℝ)/25)) * ((((61059:ℝ)/50000)) ^ 4)
+              ≤ (((11:ℝ)^((1:ℝ)/12) - 1) * ((33:ℝ)/25)) * ((((61059:ℝ)/50000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((11:ℝ)^((1:ℝ)/12) - 1) * ((33:ℝ)/25)) * ((((61059:ℝ)/50000)) ^ 4)
+              ≤ (((11:ℝ)^((1:ℝ)/12) - 1) * ((33:ℝ)/25)) * ((11:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_13 :
+    ∀ a : ℕ, 1 ≤ a → goldG (13 ^ a) ≤ ((127:ℝ)/100) * (13:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 13 (by decide) (((127:ℝ)/100)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_13_1
+  · have hp4 : (13:ℝ) ≤ (((189883:ℝ)/100000)) ^ 4 := by norm_num
+    have h34 : (13:ℝ)^((3:ℝ)/4) ≤ (((189883:ℝ)/100000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((12383:ℝ)/10000) ≤ (13:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((12383:ℝ)/10000)) (by norm_num) (13:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (13:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (13:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((127:ℝ)/100) := by norm_num
+    have e2 : (((12383:ℝ)/10000)) ^ 4 ≤ (13:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (13:ℝ)^(((1:ℕ):ℝ)/3) = (13:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (13:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (13:ℝ)^((3:ℝ)/4) / ((13:ℝ) - 1)
+        ≤ (((189883:ℝ)/100000)) ^ 3 / ((13:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((12383:ℝ)/10000) - 1) * ((127:ℝ)/100) * ((((12383:ℝ)/10000)) ^ 4) := by norm_num
+      _ ≤ ((13:ℝ)^((1:ℝ)/12) - 1) * ((127:ℝ)/100) * ((13:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((12383:ℝ)/10000) - 1) * ((127:ℝ)/100) ≤ ((13:ℝ)^((1:ℝ)/12) - 1) * ((127:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((12383:ℝ)/10000) - 1) * ((127:ℝ)/100)) * ((((12383:ℝ)/10000)) ^ 4)
+              ≤ (((13:ℝ)^((1:ℝ)/12) - 1) * ((127:ℝ)/100)) * ((((12383:ℝ)/10000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((13:ℝ)^((1:ℝ)/12) - 1) * ((127:ℝ)/100)) * ((((12383:ℝ)/10000)) ^ 4)
+              ≤ (((13:ℝ)^((1:ℝ)/12) - 1) * ((127:ℝ)/100)) * ((13:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_17 :
+    ∀ a : ℕ, 1 ≤ a → goldG (17 ^ a) ≤ ((121:ℝ)/100) * (17:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 17 (by decide) (((121:ℝ)/100)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_17_1
+  · have hp4 : (17:ℝ) ≤ (((40611:ℝ)/20000)) ^ 4 := by norm_num
+    have h34 : (17:ℝ)^((3:ℝ)/4) ≤ (((40611:ℝ)/20000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((12663:ℝ)/10000) ≤ (17:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((12663:ℝ)/10000)) (by norm_num) (17:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (17:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (17:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((121:ℝ)/100) := by norm_num
+    have e2 : (((12663:ℝ)/10000)) ^ 4 ≤ (17:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (17:ℝ)^(((1:ℕ):ℝ)/3) = (17:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (17:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (17:ℝ)^((3:ℝ)/4) / ((17:ℝ) - 1)
+        ≤ (((40611:ℝ)/20000)) ^ 3 / ((17:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((12663:ℝ)/10000) - 1) * ((121:ℝ)/100) * ((((12663:ℝ)/10000)) ^ 4) := by norm_num
+      _ ≤ ((17:ℝ)^((1:ℝ)/12) - 1) * ((121:ℝ)/100) * ((17:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((12663:ℝ)/10000) - 1) * ((121:ℝ)/100) ≤ ((17:ℝ)^((1:ℝ)/12) - 1) * ((121:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((12663:ℝ)/10000) - 1) * ((121:ℝ)/100)) * ((((12663:ℝ)/10000)) ^ 4)
+              ≤ (((17:ℝ)^((1:ℝ)/12) - 1) * ((121:ℝ)/100)) * ((((12663:ℝ)/10000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((17:ℝ)^((1:ℝ)/12) - 1) * ((121:ℝ)/100)) * ((((12663:ℝ)/10000)) ^ 4)
+              ≤ (((17:ℝ)^((1:ℝ)/12) - 1) * ((121:ℝ)/100)) * ((17:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_19 :
+    ∀ a : ℕ, 1 ≤ a → goldG (19 ^ a) ≤ ((59:ℝ)/50) * (19:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 19 (by decide) (((59:ℝ)/50)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_19_1
+  · have hp4 : (19:ℝ) ≤ (((10439:ℝ)/5000)) ^ 4 := by norm_num
+    have h34 : (19:ℝ)^((3:ℝ)/4) ≤ (((10439:ℝ)/5000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((127809:ℝ)/100000) ≤ (19:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((127809:ℝ)/100000)) (by norm_num) (19:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (19:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (19:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((59:ℝ)/50) := by norm_num
+    have e2 : (((127809:ℝ)/100000)) ^ 4 ≤ (19:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (19:ℝ)^(((1:ℕ):ℝ)/3) = (19:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (19:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (19:ℝ)^((3:ℝ)/4) / ((19:ℝ) - 1)
+        ≤ (((10439:ℝ)/5000)) ^ 3 / ((19:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((127809:ℝ)/100000) - 1) * ((59:ℝ)/50) * ((((127809:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((19:ℝ)^((1:ℝ)/12) - 1) * ((59:ℝ)/50) * ((19:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((127809:ℝ)/100000) - 1) * ((59:ℝ)/50) ≤ ((19:ℝ)^((1:ℝ)/12) - 1) * ((59:ℝ)/50) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((127809:ℝ)/100000) - 1) * ((59:ℝ)/50)) * ((((127809:ℝ)/100000)) ^ 4)
+              ≤ (((19:ℝ)^((1:ℝ)/12) - 1) * ((59:ℝ)/50)) * ((((127809:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((19:ℝ)^((1:ℝ)/12) - 1) * ((59:ℝ)/50)) * ((((127809:ℝ)/100000)) ^ 4)
+              ≤ (((19:ℝ)^((1:ℝ)/12) - 1) * ((59:ℝ)/50)) * ((19:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_23 :
+    ∀ a : ℕ, 1 ≤ a → goldG (23 ^ a) ≤ ((57:ℝ)/50) * (23:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 23 (by decide) (((57:ℝ)/50)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_23_1
+  · have hp4 : (23:ℝ) ≤ (((109497:ℝ)/50000)) ^ 4 := by norm_num
+    have h34 : (23:ℝ)^((3:ℝ)/4) ≤ (((109497:ℝ)/50000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((6493:ℝ)/5000) ≤ (23:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((6493:ℝ)/5000)) (by norm_num) (23:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (23:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (23:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((57:ℝ)/50) := by norm_num
+    have e2 : (((6493:ℝ)/5000)) ^ 4 ≤ (23:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (23:ℝ)^(((1:ℕ):ℝ)/3) = (23:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (23:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (23:ℝ)^((3:ℝ)/4) / ((23:ℝ) - 1)
+        ≤ (((109497:ℝ)/50000)) ^ 3 / ((23:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((6493:ℝ)/5000) - 1) * ((57:ℝ)/50) * ((((6493:ℝ)/5000)) ^ 4) := by norm_num
+      _ ≤ ((23:ℝ)^((1:ℝ)/12) - 1) * ((57:ℝ)/50) * ((23:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((6493:ℝ)/5000) - 1) * ((57:ℝ)/50) ≤ ((23:ℝ)^((1:ℝ)/12) - 1) * ((57:ℝ)/50) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((6493:ℝ)/5000) - 1) * ((57:ℝ)/50)) * ((((6493:ℝ)/5000)) ^ 4)
+              ≤ (((23:ℝ)^((1:ℝ)/12) - 1) * ((57:ℝ)/50)) * ((((6493:ℝ)/5000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((23:ℝ)^((1:ℝ)/12) - 1) * ((57:ℝ)/50)) * ((((6493:ℝ)/5000)) ^ 4)
+              ≤ (((23:ℝ)^((1:ℝ)/12) - 1) * ((57:ℝ)/50)) * ((23:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_29 :
+    ∀ a : ℕ, 1 ≤ a → goldG (29 ^ a) ≤ ((11:ℝ)/10) * (29:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 29 (by decide) (((11:ℝ)/10)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_29_1
+  · have hp4 : (29:ℝ) ≤ (((11603:ℝ)/5000)) ^ 4 := by norm_num
+    have h34 : (29:ℝ)^((3:ℝ)/4) ≤ (((11603:ℝ)/5000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((132393:ℝ)/100000) ≤ (29:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((132393:ℝ)/100000)) (by norm_num) (29:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (29:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (29:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((11:ℝ)/10) := by norm_num
+    have e2 : (((132393:ℝ)/100000)) ^ 4 ≤ (29:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (29:ℝ)^(((1:ℕ):ℝ)/3) = (29:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (29:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (29:ℝ)^((3:ℝ)/4) / ((29:ℝ) - 1)
+        ≤ (((11603:ℝ)/5000)) ^ 3 / ((29:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((132393:ℝ)/100000) - 1) * ((11:ℝ)/10) * ((((132393:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((29:ℝ)^((1:ℝ)/12) - 1) * ((11:ℝ)/10) * ((29:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((132393:ℝ)/100000) - 1) * ((11:ℝ)/10) ≤ ((29:ℝ)^((1:ℝ)/12) - 1) * ((11:ℝ)/10) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((132393:ℝ)/100000) - 1) * ((11:ℝ)/10)) * ((((132393:ℝ)/100000)) ^ 4)
+              ≤ (((29:ℝ)^((1:ℝ)/12) - 1) * ((11:ℝ)/10)) * ((((132393:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((29:ℝ)^((1:ℝ)/12) - 1) * ((11:ℝ)/10)) * ((((132393:ℝ)/100000)) ^ 4)
+              ≤ (((29:ℝ)^((1:ℝ)/12) - 1) * ((11:ℝ)/10)) * ((29:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_31 :
+    ∀ a : ℕ, 1 ≤ a → goldG (31 ^ a) ≤ ((109:ℝ)/100) * (31:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 31 (by decide) (((109:ℝ)/100)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_31_1
+  · have hp4 : (31:ℝ) ≤ (((117981:ℝ)/50000)) ^ 4 := by norm_num
+    have h34 : (31:ℝ)^((3:ℝ)/4) ≤ (((117981:ℝ)/50000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((133131:ℝ)/100000) ≤ (31:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((133131:ℝ)/100000)) (by norm_num) (31:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (31:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (31:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((109:ℝ)/100) := by norm_num
+    have e2 : (((133131:ℝ)/100000)) ^ 4 ≤ (31:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (31:ℝ)^(((1:ℕ):ℝ)/3) = (31:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (31:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (31:ℝ)^((3:ℝ)/4) / ((31:ℝ) - 1)
+        ≤ (((117981:ℝ)/50000)) ^ 3 / ((31:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((133131:ℝ)/100000) - 1) * ((109:ℝ)/100) * ((((133131:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((31:ℝ)^((1:ℝ)/12) - 1) * ((109:ℝ)/100) * ((31:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((133131:ℝ)/100000) - 1) * ((109:ℝ)/100) ≤ ((31:ℝ)^((1:ℝ)/12) - 1) * ((109:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((133131:ℝ)/100000) - 1) * ((109:ℝ)/100)) * ((((133131:ℝ)/100000)) ^ 4)
+              ≤ (((31:ℝ)^((1:ℝ)/12) - 1) * ((109:ℝ)/100)) * ((((133131:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((31:ℝ)^((1:ℝ)/12) - 1) * ((109:ℝ)/100)) * ((((133131:ℝ)/100000)) ^ 4)
+              ≤ (((31:ℝ)^((1:ℝ)/12) - 1) * ((109:ℝ)/100)) * ((31:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_37 :
+    ∀ a : ℕ, 1 ≤ a → goldG (37 ^ a) ≤ ((21:ℝ)/20) * (37:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 37 (by decide) (((21:ℝ)/20)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_37_1
+  · have hp4 : (37:ℝ) ≤ (((246633:ℝ)/100000)) ^ 4 := by norm_num
+    have h34 : (37:ℝ)^((3:ℝ)/4) ≤ (((246633:ℝ)/100000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((33777:ℝ)/25000) ≤ (37:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((33777:ℝ)/25000)) (by norm_num) (37:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (37:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (37:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((21:ℝ)/20) := by norm_num
+    have e2 : (((33777:ℝ)/25000)) ^ 4 ≤ (37:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (37:ℝ)^(((1:ℕ):ℝ)/3) = (37:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (37:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (37:ℝ)^((3:ℝ)/4) / ((37:ℝ) - 1)
+        ≤ (((246633:ℝ)/100000)) ^ 3 / ((37:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((33777:ℝ)/25000) - 1) * ((21:ℝ)/20) * ((((33777:ℝ)/25000)) ^ 4) := by norm_num
+      _ ≤ ((37:ℝ)^((1:ℝ)/12) - 1) * ((21:ℝ)/20) * ((37:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((33777:ℝ)/25000) - 1) * ((21:ℝ)/20) ≤ ((37:ℝ)^((1:ℝ)/12) - 1) * ((21:ℝ)/20) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((33777:ℝ)/25000) - 1) * ((21:ℝ)/20)) * ((((33777:ℝ)/25000)) ^ 4)
+              ≤ (((37:ℝ)^((1:ℝ)/12) - 1) * ((21:ℝ)/20)) * ((((33777:ℝ)/25000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((37:ℝ)^((1:ℝ)/12) - 1) * ((21:ℝ)/20)) * ((((33777:ℝ)/25000)) ^ 4)
+              ≤ (((37:ℝ)^((1:ℝ)/12) - 1) * ((21:ℝ)/20)) * ((37:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_41 :
+    ∀ a : ℕ, 1 ≤ a → goldG (41 ^ a) ≤ ((26:ℝ)/25) * (41:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 41 (by decide) (((26:ℝ)/25)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_41_1
+  · have hp4 : (41:ℝ) ≤ (((63261:ℝ)/25000)) ^ 4 := by norm_num
+    have h34 : (41:ℝ)^((3:ℝ)/4) ≤ (((63261:ℝ)/25000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((136269:ℝ)/100000) ≤ (41:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((136269:ℝ)/100000)) (by norm_num) (41:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (41:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (41:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((26:ℝ)/25) := by norm_num
+    have e2 : (((136269:ℝ)/100000)) ^ 4 ≤ (41:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (41:ℝ)^(((1:ℕ):ℝ)/3) = (41:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (41:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (41:ℝ)^((3:ℝ)/4) / ((41:ℝ) - 1)
+        ≤ (((63261:ℝ)/25000)) ^ 3 / ((41:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((136269:ℝ)/100000) - 1) * ((26:ℝ)/25) * ((((136269:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((41:ℝ)^((1:ℝ)/12) - 1) * ((26:ℝ)/25) * ((41:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((136269:ℝ)/100000) - 1) * ((26:ℝ)/25) ≤ ((41:ℝ)^((1:ℝ)/12) - 1) * ((26:ℝ)/25) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((136269:ℝ)/100000) - 1) * ((26:ℝ)/25)) * ((((136269:ℝ)/100000)) ^ 4)
+              ≤ (((41:ℝ)^((1:ℝ)/12) - 1) * ((26:ℝ)/25)) * ((((136269:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((41:ℝ)^((1:ℝ)/12) - 1) * ((26:ℝ)/25)) * ((((136269:ℝ)/100000)) ^ 4)
+              ≤ (((41:ℝ)^((1:ℝ)/12) - 1) * ((26:ℝ)/25)) * ((41:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_43 :
+    ∀ a : ℕ, 1 ≤ a → goldG (43 ^ a) ≤ ((103:ℝ)/100) * (43:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 43 (by decide) (((103:ℝ)/100)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_43_1
+  · have hp4 : (43:ℝ) ≤ (((10243:ℝ)/4000)) ^ 4 := by norm_num
+    have h34 : (43:ℝ)^((3:ℝ)/4) ≤ (((10243:ℝ)/4000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((136811:ℝ)/100000) ≤ (43:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((136811:ℝ)/100000)) (by norm_num) (43:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (43:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (43:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((103:ℝ)/100) := by norm_num
+    have e2 : (((136811:ℝ)/100000)) ^ 4 ≤ (43:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (43:ℝ)^(((1:ℕ):ℝ)/3) = (43:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (43:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (43:ℝ)^((3:ℝ)/4) / ((43:ℝ) - 1)
+        ≤ (((10243:ℝ)/4000)) ^ 3 / ((43:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((136811:ℝ)/100000) - 1) * ((103:ℝ)/100) * ((((136811:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((43:ℝ)^((1:ℝ)/12) - 1) * ((103:ℝ)/100) * ((43:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((136811:ℝ)/100000) - 1) * ((103:ℝ)/100) ≤ ((43:ℝ)^((1:ℝ)/12) - 1) * ((103:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((136811:ℝ)/100000) - 1) * ((103:ℝ)/100)) * ((((136811:ℝ)/100000)) ^ 4)
+              ≤ (((43:ℝ)^((1:ℝ)/12) - 1) * ((103:ℝ)/100)) * ((((136811:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((43:ℝ)^((1:ℝ)/12) - 1) * ((103:ℝ)/100)) * ((((136811:ℝ)/100000)) ^ 4)
+              ≤ (((43:ℝ)^((1:ℝ)/12) - 1) * ((103:ℝ)/100)) * ((43:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+theorem goldG_table_47 :
+    ∀ a : ℕ, 1 ≤ a → goldG (47 ^ a) ≤ ((101:ℝ)/100) * (47:ℝ)^((a:ℝ)/12) := by
+  apply goldG_prime_pow_le 47 (by decide) (((101:ℝ)/100)) 1 (by norm_num) (by norm_num)
+  · intro b hb1 hb0
+    interval_cases b
+    · exact goldG_chk_47_1
+  · have hp4 : (47:ℝ) ≤ (((130917:ℝ)/50000)) ^ 4 := by norm_num
+    have h34 : (47:ℝ)^((3:ℝ)/4) ≤ (((130917:ℝ)/50000)) ^ 3 :=
+      rpow_fourth_mul_le (by norm_num) (by norm_num) hp4 3
+    have hlo12 : ((137829:ℝ)/100000) ≤ (47:ℝ)^((1:ℝ)/12) :=
+      le_rpow_twelfth (((137829:ℝ)/100000)) (by norm_num) (47:ℝ) (by norm_num)
+    have hr12 : 1 ≤ (47:ℝ)^((1:ℝ)/12) := by
+      have h := Real.rpow_le_rpow (by norm_num : 0 ≤ (1:ℝ))
+        (by norm_num : (1:ℝ) ≤ (47:ℝ)) (by norm_num : 0 ≤ (1:ℝ)/12)
+      rwa [Real.one_rpow] at h
+    have hMpos : 0 ≤ ((101:ℝ)/100) := by norm_num
+    have e2 : (((137829:ℝ)/100000)) ^ 4 ≤ (47:ℝ)^(((1:ℕ):ℝ)/3) := by
+      have hexp : (47:ℝ)^(((1:ℕ):ℝ)/3) = (47:ℝ)^(((4:ℕ):ℝ)/12) := by
+        rw [show ((1:ℕ):ℝ)/3 = (((4:ℕ):ℝ)/12) by push_cast; ring]
+      rw [hexp, ← rpow_inv_twelve (47:ℝ) (by norm_num) 4]
+      exact pow_le_pow_left₀ (by norm_num) hlo12 4
+    calc (47:ℝ)^((3:ℝ)/4) / ((47:ℝ) - 1)
+        ≤ (((130917:ℝ)/50000)) ^ 3 / ((47:ℝ) - 1) := div_le_div_of_nonneg_right h34 (by norm_num)
+      _ ≤ (((137829:ℝ)/100000) - 1) * ((101:ℝ)/100) * ((((137829:ℝ)/100000)) ^ 4) := by norm_num
+      _ ≤ ((47:ℝ)^((1:ℝ)/12) - 1) * ((101:ℝ)/100) * ((47:ℝ)^(((1:ℕ):ℝ)/3)) := by
+          have t1 : (((137829:ℝ)/100000) - 1) * ((101:ℝ)/100) ≤ ((47:ℝ)^((1:ℝ)/12) - 1) * ((101:ℝ)/100) :=
+            mul_le_mul_of_nonneg_right (by linarith [hlo12]) hMpos
+          have t2 : ((((137829:ℝ)/100000) - 1) * ((101:ℝ)/100)) * ((((137829:ℝ)/100000)) ^ 4)
+              ≤ (((47:ℝ)^((1:ℝ)/12) - 1) * ((101:ℝ)/100)) * ((((137829:ℝ)/100000)) ^ 4) :=
+            mul_le_mul_of_nonneg_right t1 (by positivity)
+          have t3 : (((47:ℝ)^((1:ℝ)/12) - 1) * ((101:ℝ)/100)) * ((((137829:ℝ)/100000)) ^ 4)
+              ≤ (((47:ℝ)^((1:ℝ)/12) - 1) * ((101:ℝ)/100)) * ((47:ℝ)^(((1:ℕ):ℝ)/3)) :=
+            mul_le_mul_of_nonneg_left e2 (mul_nonneg (by linarith [hr12]) hMpos)
+          exact le_trans t2 t3
+
+/-! ### The constant table and the global goldG bound -/
+noncomputable def cBound (q : ℕ) : ℝ :=
+  if q = 2 then ((563:ℝ)/100)
+  else if q = 3 then ((289:ℝ)/100)
+  else if q = 5 then ((93:ℝ)/50)
+  else if q = 7 then ((157:ℝ)/100)
+  else if q = 11 then ((33:ℝ)/25)
+  else if q = 13 then ((127:ℝ)/100)
+  else if q = 17 then ((121:ℝ)/100)
+  else if q = 19 then ((59:ℝ)/50)
+  else if q = 23 then ((57:ℝ)/50)
+  else if q = 29 then ((11:ℝ)/10)
+  else if q = 31 then ((109:ℝ)/100)
+  else if q = 37 then ((21:ℝ)/20)
+  else if q = 41 then ((26:ℝ)/25)
+  else if q = 43 then ((103:ℝ)/100)
+  else if q = 47 then ((101:ℝ)/100)
+  else 1
+
+def primes47 : Finset ℕ := {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47}
+
+theorem cBound_nonneg (q : ℕ) : 0 ≤ cBound q := by
+  by_cases h2 : q = 2
+  · rw [h2, show cBound 2 = ((563:ℝ)/100) from rfl]; norm_num
+  by_cases h3 : q = 3
+  · rw [h3, show cBound 3 = ((289:ℝ)/100) from rfl]; norm_num
+  by_cases h5 : q = 5
+  · rw [h5, show cBound 5 = ((93:ℝ)/50) from rfl]; norm_num
+  by_cases h7 : q = 7
+  · rw [h7, show cBound 7 = ((157:ℝ)/100) from rfl]; norm_num
+  by_cases h11 : q = 11
+  · rw [h11, show cBound 11 = ((33:ℝ)/25) from rfl]; norm_num
+  by_cases h13 : q = 13
+  · rw [h13, show cBound 13 = ((127:ℝ)/100) from rfl]; norm_num
+  by_cases h17 : q = 17
+  · rw [h17, show cBound 17 = ((121:ℝ)/100) from rfl]; norm_num
+  by_cases h19 : q = 19
+  · rw [h19, show cBound 19 = ((59:ℝ)/50) from rfl]; norm_num
+  by_cases h23 : q = 23
+  · rw [h23, show cBound 23 = ((57:ℝ)/50) from rfl]; norm_num
+  by_cases h29 : q = 29
+  · rw [h29, show cBound 29 = ((11:ℝ)/10) from rfl]; norm_num
+  by_cases h31 : q = 31
+  · rw [h31, show cBound 31 = ((109:ℝ)/100) from rfl]; norm_num
+  by_cases h37 : q = 37
+  · rw [h37, show cBound 37 = ((21:ℝ)/20) from rfl]; norm_num
+  by_cases h41 : q = 41
+  · rw [h41, show cBound 41 = ((26:ℝ)/25) from rfl]; norm_num
+  by_cases h43 : q = 43
+  · rw [h43, show cBound 43 = ((103:ℝ)/100) from rfl]; norm_num
+  by_cases h47 : q = 47
+  · rw [h47, show cBound 47 = ((101:ℝ)/100) from rfl]; norm_num
+  · rw [cBound, if_neg h2, if_neg h3, if_neg h5, if_neg h7, if_neg h11, if_neg h13, if_neg h17, if_neg h19, if_neg h23, if_neg h29, if_neg h31, if_neg h37, if_neg h41, if_neg h43, if_neg h47]
+    norm_num
+
+theorem mem_primes47_le (q : ℕ) (hq : q ∈ primes47) : q ≤ 47 := by
+  simp [primes47, Finset.mem_insert, Finset.mem_singleton] at hq
+  rcases hq with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> omega
+
+theorem cBound_ge_one_of_mem (q : ℕ) (hq : q ∈ primes47) : 1 ≤ cBound q := by
+  simp [primes47, Finset.mem_insert, Finset.mem_singleton] at hq
+  rcases hq with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  · rw [h, show cBound 2 = ((563:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 3 = ((289:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 5 = ((93:ℝ)/50) from rfl]; norm_num
+  · rw [h, show cBound 7 = ((157:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 11 = ((33:ℝ)/25) from rfl]; norm_num
+  · rw [h, show cBound 13 = ((127:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 17 = ((121:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 19 = ((59:ℝ)/50) from rfl]; norm_num
+  · rw [h, show cBound 23 = ((57:ℝ)/50) from rfl]; norm_num
+  · rw [h, show cBound 29 = ((11:ℝ)/10) from rfl]; norm_num
+  · rw [h, show cBound 31 = ((109:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 37 = ((21:ℝ)/20) from rfl]; norm_num
+  · rw [h, show cBound 41 = ((26:ℝ)/25) from rfl]; norm_num
+  · rw [h, show cBound 43 = ((103:ℝ)/100) from rfl]; norm_num
+  · rw [h, show cBound 47 = ((101:ℝ)/100) from rfl]; norm_num
+
+theorem prime_ge_53 (q : ℕ) (hq : Nat.Prime q) (hnot : q ∉ primes47) : 53 ≤ q := by
+  rcases Nat.lt_or_ge q 53 with hlt | hge
+  · have hmem : q ∈ primes47 := by
+      have h2le : 2 ≤ q := hq.two_le
+      interval_cases q <;> first | decide | exact absurd hq (by decide)
+    exact absurd hmem hnot
+  · exact hge
+
+theorem cBound_eq_one (q : ℕ) (hq : Nat.Prime q) (hnot : q ∉ primes47) : cBound q = 1 := by
+  have n2 : q ≠ 2 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n3 : q ≠ 3 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n5 : q ≠ 5 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n7 : q ≠ 7 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n11 : q ≠ 11 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n13 : q ≠ 13 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n17 : q ≠ 17 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n19 : q ≠ 19 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n23 : q ≠ 23 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n29 : q ≠ 29 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n31 : q ≠ 31 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n37 : q ≠ 37 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n41 : q ≠ 41 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n43 : q ≠ 43 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  have n47 : q ≠ 47 := fun hc => hnot (by rw [hc]; simp [primes47, Finset.mem_insert, Finset.mem_singleton])
+  rw [cBound, if_neg n2, if_neg n3, if_neg n5, if_neg n7, if_neg n11, if_neg n13, if_neg n17, if_neg n19, if_neg n23, if_neg n29, if_neg n31, if_neg n37, if_neg n41, if_neg n43, if_neg n47]
+
+theorem goldG_bound_prime (q : ℕ) (hq : Nat.Prime q) :
+    ∀ a : ℕ, 1 ≤ a → goldG (q ^ a) ≤ cBound q * (q:ℝ)^((a:ℝ)/12) := by
+  by_cases h2 : q = 2
+  · subst h2; exact goldG_table_2
+  by_cases h3 : q = 3
+  · subst h3; exact goldG_table_3
+  by_cases h5 : q = 5
+  · subst h5; exact goldG_table_5
+  by_cases h7 : q = 7
+  · subst h7; exact goldG_table_7
+  by_cases h11 : q = 11
+  · subst h11; exact goldG_table_11
+  by_cases h13 : q = 13
+  · subst h13; exact goldG_table_13
+  by_cases h17 : q = 17
+  · subst h17; exact goldG_table_17
+  by_cases h19 : q = 19
+  · subst h19; exact goldG_table_19
+  by_cases h23 : q = 23
+  · subst h23; exact goldG_table_23
+  by_cases h29 : q = 29
+  · subst h29; exact goldG_table_29
+  by_cases h31 : q = 31
+  · subst h31; exact goldG_table_31
+  by_cases h37 : q = 37
+  · subst h37; exact goldG_table_37
+  by_cases h41 : q = 41
+  · subst h41; exact goldG_table_41
+  by_cases h43 : q = 43
+  · subst h43; exact goldG_table_43
+  by_cases h47 : q = 47
+  · subst h47; exact goldG_table_47
+  · have hnot : q ∉ primes47 := by
+      intro hc
+      simp [primes47, Finset.mem_insert, Finset.mem_singleton, h2, h3, h5, h7, h11, h13, h17, h19, h23, h29, h31, h37, h41, h43, h47] at hc
+    intro a ha
+    rw [cBound_eq_one q hq hnot, one_mul]
+    exact goldG_tail q hq (prime_ge_53 q hq hnot) a ha
+
+theorem prod_cBound_le (n : ℕ) :
+    (∏ q ∈ Nat.primeFactors n, cBound q) ≤ (∏ q ∈ primes47, cBound q) := by
+  have hunion : Nat.primeFactors n
+      = (Nat.primeFactors n \ primes47) ∪ (Nat.primeFactors n ∩ primes47) := by
+    ext q
+    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_inter]
+    tauto
+  have hdisj : Disjoint (Nat.primeFactors n \ primes47) (Nat.primeFactors n ∩ primes47) := by
+    rw [Finset.disjoint_iff_inter_eq_empty]
+    ext q
+    simp
+  rw [hunion, Finset.prod_union hdisj]
+  have h1 : (∏ q ∈ Nat.primeFactors n \ primes47, cBound q) = 1 := by
+    apply Finset.prod_eq_one
+    intro q hq
+    have hq' := Finset.mem_sdiff.mp hq
+    exact cBound_eq_one q (Nat.mem_primeFactors.mp hq'.1).1 hq'.2
+  rw [h1, one_mul]
+  exact Finset.prod_le_prod_of_subset_of_one_le₀ Finset.inter_subset_right
+    (fun i _ => cBound_nonneg i) (fun i hi _ => cBound_ge_one_of_mem i hi)
+
+theorem primes47_prod_le : (∏ q ∈ primes47, cBound q) ≤ (2039:ℝ)/10 := by
+  show ((563:ℝ)/100) * (((289:ℝ)/100) * (((93:ℝ)/50) * (((157:ℝ)/100) * (((33:ℝ)/25) * (((127:ℝ)/100) * (((121:ℝ)/100) * (((59:ℝ)/50) * (((57:ℝ)/50) * (((11:ℝ)/10) * (((109:ℝ)/100) * (((21:ℝ)/20) * (((26:ℝ)/25) * (((103:ℝ)/100) * (((101:ℝ)/100) * (1))))))))))))))) ≤ (2039:ℝ)/10
+  norm_num
+
+theorem goldG_bound (n : ℕ) (hn : 1 ≤ n) : goldG n ≤ (2039:ℝ)/10 * (n:ℝ)^((1:ℝ)/12) := by
+  have key := goldG_le_prod cBound cBound_nonneg goldG_bound_prime n hn
+  refine le_trans key ?_
+  refine mul_le_mul_of_nonneg_right (le_trans (prod_cBound_le n) primes47_prod_le) ?_
+  exact Real.rpow_nonneg (Nat.cast_nonneg n) _
