@@ -10244,4 +10244,98 @@ theorem lowWindowSum_le_two_sqrt (n : ℕ) (hn : n ≠ 0) (X : ℝ) (hX : 0 ≤ 
     _ = 2 * Real.sqrt X * ∑ k ∈ n.divisors, (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := by
           rw [Finset.mul_sum]
 
+
+/-- `1 + ln t ≤ (4/e^{3/4})·t^{1/4}` 对 `t ≥ 1`（`t = e^3` 处取等）. -/
+lemma one_add_log_le_quarter_rpow {t : ℝ} (ht : 1 ≤ t) :
+    1 + Real.log t ≤ (4 / Real.exp (3/4 : ℝ)) * t^(1/4 : ℝ) := by
+  have htpos : 0 < t := lt_of_lt_of_le zero_lt_one ht
+  have hs : 0 < t^(1/4 : ℝ) := Real.rpow_pos_of_pos htpos _
+  have htan : Real.log (t^(1/4 : ℝ) / Real.exp (3/4 : ℝ))
+      ≤ t^(1/4 : ℝ) / Real.exp (3/4 : ℝ) - 1 :=
+    Real.log_le_sub_one_of_pos (div_pos hs (Real.exp_pos _))
+  have hlogdiv : Real.log (t^(1/4 : ℝ) / Real.exp (3/4 : ℝ))
+      = Real.log (t^(1/4 : ℝ)) - 3/4 := by
+    rw [Real.log_div (ne_of_gt hs) (ne_of_gt (Real.exp_pos _)), Real.log_exp]
+  have hkey : Real.log (t^(1/4 : ℝ)) ≤ t^(1/4 : ℝ) / Real.exp (3/4 : ℝ) - 1/4 := by
+    linarith
+  have hfinal : 1 + 4 * Real.log (t^(1/4 : ℝ)) ≤ 4 * (t^(1/4 : ℝ) / Real.exp (3/4 : ℝ)) := by
+    linarith
+  have hbridge : 4 * (t^(1/4 : ℝ) / Real.exp (3/4 : ℝ))
+      = 4 / Real.exp (3/4 : ℝ) * t^(1/4 : ℝ) := by ring
+  have hlt : Real.log t = 4 * Real.log (t^(1/4 : ℝ)) := by
+    rw [Real.log_rpow htpos]
+    ring
+  rw [hlt]
+  linarith
+
+/-- **低窗 1/4-幂势能上界**：`Σ_{k|n, k≤X} (k/φ(k))(1+ln(X/k)) ≤ (4/e^{3/4})·X^{1/4}·Σ_{k|n} k^{3/4}/φ(k)`.
+比 `lowWindowSum_le_two_sqrt` 更尖锐的势能族（α=1/4）；用于 hlow 的一致界（配合 n ≥ 2^63 的预算）. -/
+theorem lowWindowSum_le_quarter_pow (n : ℕ) (hn : n ≠ 0) (X : ℝ) (hX : 0 ≤ X) :
+    lowWindowSum n X
+      ≤ (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ)
+        * ∑ k ∈ n.divisors, ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) := by
+  have hkpos : ∀ k ∈ n.divisors, 0 < k := by
+    intro k hk
+    have hk0 : k ≠ 0 := by
+      intro h
+      exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hk).1))
+    exact Nat.pos_of_ne_zero hk0
+  have hterm : ∀ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+      lowWt k * (1 + Real.log (X / (k:ℝ)))
+      ≤ (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ) * ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) := by
+    intro k hk
+    obtain ⟨hkd, _⟩ := Finset.mem_filter.mp hk
+    have hkle : (k:ℝ) ≤ X := (Finset.mem_filter.mp hk).2
+    have hk0 : k ≠ 0 := by
+      intro h
+      exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hkd).1))
+    have hkposR : 0 < (k:ℝ) := by exact_mod_cast (Nat.pos_of_ne_zero hk0)
+    have hφk : (0:ℝ) < Nat.totient k := by
+      exact_mod_cast Nat.totient_pos.mpr (Nat.pos_of_ne_zero hk0)
+    have hw : 0 ≤ lowWt k := div_nonneg (by exact_mod_cast (Nat.zero_le k)) hφk.le
+    have hxpos : 0 < X := lt_of_lt_of_le hkposR hkle
+    have h1 : 1 ≤ X / (k:ℝ) := (one_le_div hkposR).mpr hkle
+    have hpt := one_add_log_le_quarter_rpow h1
+    have hsplit : (X / (k:ℝ))^(1/4 : ℝ) = X^(1/4 : ℝ) / (k:ℝ)^(1/4 : ℝ) := by
+      rw [Real.div_rpow hxpos.le hkposR.le]
+    have h5 : (k:ℝ)^(3/4 : ℝ) * (k:ℝ)^(1/4 : ℝ) = (k:ℝ) := by
+      have h8 : (k:ℝ)^((3/4 : ℝ) + (1/4 : ℝ))
+          = (k:ℝ)^(3/4 : ℝ) * (k:ℝ)^(1/4 : ℝ) := Real.rpow_add hkposR _ _
+      have h9 : (k:ℝ)^((3/4 : ℝ) + (1/4 : ℝ)) = (k:ℝ) := by
+        have h10 : (3/4 : ℝ) + (1/4 : ℝ) = 1 := by norm_num
+        rw [h10, Real.rpow_one]
+      rw [← h8, h9]
+    have hkk : (k:ℝ) / (k:ℝ)^(1/4 : ℝ) = (k:ℝ)^(3/4 : ℝ) := by
+      have hd : (k:ℝ)^(1/4 : ℝ) ≠ 0 := ne_of_gt (Real.rpow_pos_of_pos hkposR _)
+      rw [div_eq_iff hd]
+      exact h5.symm
+    unfold lowWt
+    calc (k:ℝ) / (Nat.totient k : ℝ) * (1 + Real.log (X / (k:ℝ)))
+        ≤ (k:ℝ) / (Nat.totient k : ℝ)
+            * ((4 / Real.exp (3/4 : ℝ)) * (X / (k:ℝ))^(1/4 : ℝ)) :=
+          mul_le_mul_of_nonneg_left hpt hw
+      _ = (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ) * ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) := by
+          rw [hsplit]
+          field_simp
+          exact ((mul_comm ((k:ℝ)^(1/4 : ℝ)) ((k:ℝ)^(3/4 : ℝ))).trans h5).symm
+  calc lowWindowSum n X
+      = ∑ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+          lowWt k * (1 + Real.log (X / (k:ℝ))) := rfl
+    _ ≤ ∑ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+          (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ) * ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) :=
+          Finset.sum_le_sum hterm
+    _ ≤ ∑ k ∈ n.divisors, (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ) * ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) (fun i hi _ => by
+            have hi0 : i ≠ 0 := by
+              intro h
+              exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hi).1))
+            have hiR : 0 ≤ (i:ℝ) := by exact_mod_cast (Nat.pos_of_ne_zero hi0).le
+            have hφ : (0:ℝ) < Nat.totient i := by
+              exact_mod_cast Nat.totient_pos.mpr (Nat.pos_of_ne_zero hi0)
+            exact mul_nonneg (by positivity)
+              (div_nonneg (Real.rpow_nonneg hiR (3/4 : ℝ)) hφ.le))
+    _ = (4 / Real.exp (3/4 : ℝ)) * X^(1/4 : ℝ)
+        * ∑ k ∈ n.divisors, ((k:ℝ)^(3/4 : ℝ) / (Nat.totient k : ℝ)) := by
+          rw [Finset.mul_sum]
+
 end LowWindowSum
