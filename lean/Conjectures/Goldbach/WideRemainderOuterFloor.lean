@@ -7678,4 +7678,52 @@ theorem high_window_model_floor (n : ℕ) (hn : 2^63 ≤ n) {e : ℝ} (he : 0 < 
     have hpos : (0:ℝ) ≤ e/50 := le_of_lt (div_pos he (by norm_num : (0:ℝ) < 50))
     linarith [mul_nonneg hpos (Nat.cast_nonneg n)]
 
+/-- **Model floor reduces to the low window.**  With the high-window floor
+`high_window_model_floor` (proved above, unconditional) and a *uniform*
+low-window floor over every cutoff `Qf n < A ≤ Q1f n`, the full model floor
+`WideAnnulusModelFloor` follows: the error budget splits as `1/7 + 1/50 ≤ 1/6`
+(low window `(e/7)·n`, high window `(e/50)·n`).  The low window `(Qf n, A]` is
+the remaining open core of the model floor. -/
+theorem wideAnnulusModelFloor_of_lowFloor (n : ℕ) (hn : 2^63 ≤ n) {e : ℝ} (he : 0 < e)
+    (hQflt : Qf n < Q1f n)
+    (hlow : ∀ A : ℕ, Qf n < A → A ≤ Q1f n →
+      goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/7) * n
+        ≤ ∑ q ∈ Finset.Ioc (Qf n) A, modelCoeff n q * annMassOuter n q) :
+    WideAnnulusModelFloor n e := by
+  classical
+  have hn0 : (0:ℝ) < n := by exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  have h67 : (e:ℝ)/7*n ≤ (e:ℝ)/6*n := by
+    calc (e:ℝ)/7*n = (e:ℝ)*n*(1/7) := by ring
+      _ ≤ (e:ℝ)*n*(1/6) := mul_le_mul_of_nonneg_left (by norm_num) (mul_nonneg he.le hn0.le)
+      _ = (e:ℝ)/6*n := by ring
+  obtain ⟨A₁, hA₁Q, htail⟩ := high_window_model_floor n hn he
+  by_cases hA1le : A₁ ≤ Q1f n
+  · -- split the model sum at the high-window cutoff A₁
+    have hsub : Finset.Ioc A₁ (Q1f n) ⊆ Finset.Ioc (Qf n) (Q1f n) :=
+      Finset.Ioc_subset_Ioc_left hA₁Q.le
+    have hsd : Finset.Ioc (Qf n) (Q1f n) \ Finset.Ioc A₁ (Q1f n)
+        = Finset.Ioc (Qf n) A₁ := by
+      ext q
+      simp only [Finset.mem_sdiff, Finset.mem_Ioc]
+      omega
+    have hfull : wideAnnulusModel n
+        = ∑ q ∈ Finset.Ioc (Qf n) A₁, modelCoeff n q * annMassOuter n q
+          + ∑ q ∈ Finset.Ioc A₁ (Q1f n), modelCoeff n q * annMassOuter n q := by
+      rw [wideAnnulusModel_eq, ← Finset.sum_sdiff hsub, hsd]
+    have hlowA := hlow A₁ hA₁Q hA1le
+    have hconst2 : (e:ℝ)/7*n + (e/50)*n ≤ (e:ℝ)/6*n := by
+      have hpos : (0:ℝ) ≤ e * n := mul_nonneg he.le hn0.le
+      calc (e:ℝ)/7*n + (e/50)*n = (e:ℝ)*n*((1:ℝ)/7 + 1/50) := by ring
+        _ ≤ (e:ℝ)*n*(1/6) := mul_le_mul_of_nonneg_left (by norm_num) hpos
+        _ = (e:ℝ)/6*n := by ring
+    show wideAnnulusModel n ≥
+      goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/6) * n
+    linarith [hfull, hlowA, htail, hconst2]
+  · -- A₁ > Q₁: the whole window is "low"; the high tail is empty
+    have hlowQ := hlow (Q1f n) hQflt (Nat.le_refl _)
+    show wideAnnulusModel n ≥
+      goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/6) * n
+    rw [wideAnnulusModel_eq]
+    linarith [hlowQ, h67]
+
 end HighWindow
