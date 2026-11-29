@@ -6305,6 +6305,72 @@ lemma annMass_nonneg (n : ℕ) (h H : ℝ) (hh : 0 ≤ h) (hH : h ≤ H) :
 end KernelCollapse
 
 
+/-! ### Outer-annulus mass bounds (T3′)
+
+The outer annulus for modulus `q` lives at radii `Q·n^{1/6}/(qn) < |β| ≤ H/(qn)`.
+Its kernel mass `annMassOuter n q` is nonnegative, bounded by a full period's
+worth of mass (`n + 1`), and by its length times the kernel peak
+`2·(H/(qn))·(n+1)²`.  These are the T3′ annulus-mass bounds used by the
+wide-remainder outer-floor assembly. -/
+
+section AnnMassBounds
+
+/-- The outer-annulus kernel mass for modulus `q`: the Dirichlet-kernel mass
+over the annulus `Q·n^{1/6}/(qn) < |β| ≤ H/(qn)`. -/
+noncomputable def annMassOuter (n q : ℕ) : ℝ :=
+  GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))
+    - GoldbachExplicitModeledMajor.kernelMass n
+        ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ)))
+
+/-- The outer-annulus half-width `H/(qn)` is at most `1/2`. -/
+private lemma Hf_div_qn_le_half (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) ≤ 1/2 := by
+  have hq0 : (0:ℝ) < (q:ℝ) := by exact_mod_cast hq
+  have hn0 : (0:ℝ) < (n:ℝ) :=
+    by exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  have hqn1 : (0:ℝ) < (q:ℝ)*(n:ℝ) := mul_pos hq0 hn0
+  have hH : (Hf n:ℝ) < (n:ℝ)/2 := Hf_lt_half n hn
+  have h1 : (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) ≤ ((n:ℝ)/2)/((q:ℝ)*(n:ℝ)) :=
+    div_le_div_of_nonneg_right (le_of_lt hH) (le_of_lt hqn1)
+  have h2 : ((n:ℝ)/2)/((q:ℝ)*(n:ℝ)) = 1/((2:ℝ)*q) := by
+    field_simp [hn0.ne', hq0.ne']
+  have hq1 : (1:ℝ) ≤ (q:ℝ) := by exact_mod_cast hq
+  have h3 : (1:ℝ)/((2:ℝ)*q) ≤ 1/2 := by
+    rw [div_le_div_iff₀ (mul_pos (by norm_num) hq0) (by norm_num)]
+    linarith
+  calc (Hf n:ℝ)/((q:ℝ)*(n:ℝ)) ≤ ((n:ℝ)/2)/((q:ℝ)*(n:ℝ)) := h1
+    _ = 1/((2:ℝ)*q) := h2
+    _ ≤ 1/2 := h3
+
+/-- The inner annulus radius `Q·n^{1/6}/(qn)` is nonnegative. -/
+private lemma annInner_nonneg (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    0 ≤ (Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ)) := by
+  have hq0 : (0:ℝ) < (q:ℝ) := by exact_mod_cast hq
+  have hn0 : (0:ℝ) < (n:ℝ) :=
+    by exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  exact div_nonneg (mul_nonneg (Nat.cast_nonneg _) (Real.rpow_nonneg (Nat.cast_nonneg n) _))
+    (le_of_lt (mul_pos hq0 hn0))
+
+/-- The outer-annulus mass is nonnegative. -/
+lemma annMassOuter_nonneg (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    0 ≤ annMassOuter n q :=
+  annMass_nonneg n _ _ (annInner_nonneg n q hn hq) (annulus_radii_le n q hn hq)
+
+/-- The outer-annulus mass is at most a full period's mass. -/
+lemma annMassOuter_le_card (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    annMassOuter n q ≤ (n + 1 : ℝ) :=
+  kernelMass_annulus_le_card n _ _ (annInner_nonneg n q hn hq)
+    (annulus_radii_le n q hn hq) (Hf_div_qn_le_half n q hn hq)
+
+/-- The outer-annulus mass is at most its length times the kernel peak. -/
+lemma annMassOuter_le_length (n q : ℕ) (hn : 2^63 ≤ n) (hq : 0 < q) :
+    annMassOuter n q ≤ 2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))) * ((n + 1 : ℝ) ^ 2) :=
+  kernelMass_annulus_le_length n _ _ (annInner_nonneg n q hn hq)
+    (annulus_radii_le n q hn hq)
+
+end AnnMassBounds
+
+
 section OddElim
 
 /-- `GW k` vanishes off the primes. -/
