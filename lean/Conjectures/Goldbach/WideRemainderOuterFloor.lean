@@ -10339,3 +10339,338 @@ theorem lowWindowSum_le_quarter_pow (n : ℕ) (hn : n ≠ 0) (X : ℝ) (hX : 0 �
           rw [Finset.mul_sum]
 
 end LowWindowSum
+
+/-! ### 平方自由除子权 kw = 1/(φ(l)·l) 的 Euler 乘积上界 -/
+
+/-- 平方自由除子权 `kw l = 1/(φ(l)·l)`（`l = 0` 时取 0）。 -/
+noncomputable def kw : ArithmeticFunction ℝ where
+  toFun l := if l = 0 then 0 else 1/((Nat.totient l : ℝ) * (l:ℝ))
+  map_zero' := rfl
+
+lemma kw_apply (l : ℕ) : kw l = if l = 0 then 0 else 1/((Nat.totient l : ℝ)*(l:ℝ)) := rfl
+
+lemma kw_apply_ne_zero {l : ℕ} (hl : l ≠ 0) : kw l = 1/((Nat.totient l : ℝ)*(l:ℝ)) := by
+  simp [kw_apply, hl]
+
+lemma kw_nonneg (l : ℕ) : 0 ≤ kw l := by
+  rw [kw_apply]
+  split_ifs with h
+  · exact le_refl _
+  · have hpos : (0:ℝ) ≤ (Nat.totient l : ℝ) * (l:ℝ) := by
+      exact_mod_cast Nat.mul_le_mul (Nat.totient_pos.mpr (Nat.pos_of_ne_zero h)).le
+        (Nat.pos_of_ne_zero h).le
+    exact div_nonneg zero_le_one hpos
+
+lemma kw_one : kw 1 = 1 := by simp [kw_apply, Nat.totient_one]
+
+lemma kw_coprime_mul {m n : ℕ} (hmn : m.Coprime n) : kw (m*n) = kw m * kw n := by
+  by_cases hm : m = 0
+  · subst hm
+    have hn : n = 1 := by simpa using hmn
+    simp [kw_apply, hn]
+  · by_cases hn : n = 0
+    · subst hn
+      have hm1 : m = 1 := by simpa using hmn
+      simp [kw_apply, hm1]
+    · rw [kw_apply_ne_zero (mul_ne_zero hm hn), kw_apply_ne_zero hm, kw_apply_ne_zero hn,
+        Nat.totient_mul hmn]
+      push_cast
+      field_simp
+
+lemma kw_isMult : kw.IsMultiplicative := ⟨kw_one, kw_coprime_mul⟩
+
+lemma kw_prime {p : ℕ} (hp : p.Prime) : kw p = 1/((p:ℝ) * ((p:ℝ) - 1)) := by
+  have h1 : (1:ℕ) ≤ p := hp.one_lt.le
+  rw [kw_apply_ne_zero hp.ne_zero, Nat.totient_prime hp]
+  push_cast [Nat.cast_sub h1]
+  ring
+
+lemma one_add_le_exp' (t : ℝ) : 1 + t ≤ Real.exp t := by
+  by_cases h : 0 < 1 + t
+  · rw [← Real.exp_log h, Real.exp_le_exp]
+    linarith [Real.log_le_sub_one_of_pos h]
+  · have hexp : 0 < Real.exp t := Real.exp_pos t
+    linarith
+
+lemma coprime_of_ne_of_prime {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hne : p ≠ q) :
+    p.Coprime q := by
+  rw [Nat.Prime.coprime_iff_not_dvd hp]
+  intro hd
+  exact hne ((hq.dvd_iff_eq hp.ne_one).mp hd).symm
+
+lemma exists_eq_of_dvd_prod_of_primes {p : ℕ} (hp : p.Prime) {s : Finset ℕ}
+    (hs : ∀ q ∈ s, q.Prime) (hd : p ∣ ∏ r ∈ s, r) : ∃ q ∈ s, p = q := by
+  induction s using Finset.induction with
+  | empty =>
+    rw [Finset.prod_empty] at hd
+    exact absurd (Nat.dvd_one.mp hd) hp.ne_one
+  | insert a s ha ih =>
+    rw [Finset.prod_insert ha] at hd
+    have hap : a.Prime := hs a (Finset.mem_insert_self a s)
+    rcases hp.dvd_mul.mp hd with h | h
+    · exact ⟨a, Finset.mem_insert_self a s, (hap.dvd_iff_eq hp.ne_one).mp h |>.symm⟩
+    · obtain ⟨q, hq, heq⟩ := ih (fun q hq => hs q (Finset.mem_insert_of_mem hq)) h
+      exact ⟨q, Finset.mem_insert_of_mem hq, heq⟩
+
+/-- 互素素数集上的 powerset 求和 = (1+kw) 乘积。 -/
+lemma sum_powerset_kw (s : Finset ℕ) (hs : ∀ p ∈ s, p.Prime) :
+    ∑ S ∈ s.powerset, kw (∏ r ∈ S, r) = ∏ r ∈ s, (1 + kw r) := by
+  induction s using Finset.induction with
+  | empty => simp [kw_one]
+  | insert q s hq ih =>
+    have hqp : q.Prime := hs q (Finset.mem_insert_self q s)
+    have hs' : ∀ p ∈ s, p.Prime := fun p hp => hs p (Finset.mem_insert_of_mem hp)
+    have hcps : ∀ S ∈ s.powerset, q.Coprime (∏ r ∈ S, r) := by
+      intro S hS
+      refine Nat.Coprime.prod_right (fun r hr => ?_)
+      have hrs : r ∈ s := Finset.mem_powerset.mp hS hr
+      exact coprime_of_ne_of_prime hqp (hs' r hrs) (by intro hc; subst hc; exact hq hrs)
+    have hdisj : Disjoint s.powerset (s.powerset.image (fun S : Finset ℕ => insert q S)) := by
+      rw [Finset.disjoint_left]
+      intro x hx1 hx2
+      rcases Finset.mem_image.mp hx2 with ⟨S, hS, heq⟩
+      exact hq (Finset.mem_powerset.mp hx1 (heq ▸ Finset.mem_insert_self q S))
+    have hinj : (s.powerset : Set (Finset ℕ)).InjOn (fun S : Finset ℕ => insert q S) := by
+      intro S₁ hS₁ S₂ hS₂ heq
+      have heq' : insert q S₁ = insert q S₂ := heq
+      ext x
+      by_cases hx : x = q
+      · subst hx
+        have h1 : x ∉ S₁ := fun hc => hq (Finset.mem_powerset.mp hS₁ hc)
+        have h2 : x ∉ S₂ := fun hc => hq (Finset.mem_powerset.mp hS₂ hc)
+        simp [h1, h2]
+      · have hmem : x ∈ insert q S₁ ↔ x ∈ insert q S₂ := by rw [heq']
+        simpa [Finset.mem_insert, hx] using hmem
+    have hprodS : ∀ S ∈ s.powerset, kw (∏ r ∈ S, r) = ∏ r ∈ S, kw r := fun S hS =>
+      kw_isMult.map_prod_of_prime S (fun r hr => hs' r (Finset.mem_powerset.mp hS hr))
+    have hsum_kw : ∑ S ∈ s.powerset, ∏ r ∈ S, kw r = ∏ r ∈ s, (1 + kw r) := by
+      rw [← ih hs']
+      exact Finset.sum_congr rfl (fun S hS => (hprodS S hS).symm)
+    have hsplit : ∀ S ∈ s.powerset, kw (∏ r ∈ insert q S, r) = kw q * ∏ r ∈ S, kw r := by
+      intro S hS
+      have hqS : q ∉ S := fun hc => hq (Finset.mem_powerset.mp hS hc)
+      rw [Finset.prod_insert hqS, kw_coprime_mul (hcps S hS), hprodS S hS]
+    rw [Finset.powerset_insert, Finset.sum_union hdisj, Finset.sum_image hinj, ih hs',
+      Finset.sum_congr rfl (fun S hS => hsplit S hS), ← Finset.mul_sum, hsum_kw,
+      Finset.prod_insert hq]
+    ring
+
+/-- 不同素数之积的素因子集恰为该集合。 -/
+lemma primeFactors_prod_primes (s : Finset ℕ) (hs : ∀ p ∈ s, p.Prime) :
+    (∏ r ∈ s, r).primeFactors = s := by
+  induction s using Finset.induction with
+  | empty => simp
+  | insert q s hq ih =>
+    have hq0 : q ≠ 0 := (hs q (Finset.mem_insert_self q s)).ne_zero
+    have hP0 : ∏ r ∈ s, r ≠ 0 :=
+      Finset.prod_ne_zero_iff.mpr (fun r hr => (hs r (Finset.mem_insert_of_mem hr)).ne_zero)
+    rw [Finset.prod_insert hq, Nat.primeFactors_mul hq0 hP0,
+      Nat.Prime.primeFactors (hs q (Finset.mem_insert_self q s)),
+      ih (fun r hr => hs r (Finset.mem_insert_of_mem hr)), Finset.insert_eq]
+
+/-! ## 望远镜尾部和 -/
+
+lemma sum_Icc_recip_eq (N : ℕ) (hN : 32 ≤ N) :
+    ∑ n ∈ Finset.Icc 32 N, 1/((n:ℝ) * ((n:ℝ) - 1)) = 1/31 - 1/(N:ℝ) := by
+  induction N with
+  | zero => omega
+  | succ N ih =>
+    by_cases hN32 : 32 ≤ N
+    · have hsum := ih (by omega : 32 ≤ N)
+      have hN0 : (N:ℝ) ≠ 0 := by exact_mod_cast (by omega : N ≠ 0)
+      have hN1 : (N:ℝ) + 1 ≠ 0 := by linarith
+      have hIcc : Finset.Icc 32 (N + 1) = insert (N + 1) (Finset.Icc 32 N) := by
+        ext x
+        simp only [Finset.mem_Icc, Finset.mem_insert]
+        omega
+      rw [hIcc, Finset.sum_insert (by simp [Finset.mem_Icc] : N + 1 ∉ Finset.Icc 32 N), hsum]
+      have hcast : ((N + 1 : ℕ) : ℝ) = (N:ℝ) + 1 := by push_cast; ring
+      rw [hcast]
+      field_simp [hN0, hN1] <;> ring
+    · have hN31 : N = 31 := by omega
+      subst hN31
+      have hIcc : Finset.Icc 32 32 = insert 32 (Finset.Icc 32 31) := by
+        ext x
+        simp only [Finset.mem_Icc, Finset.mem_insert]
+        omega
+      rw [hIcc, Finset.sum_insert (by decide : 32 ∉ Finset.Icc 32 31),
+        Finset.Icc_eq_empty (by norm_num : ¬ (32:ℕ) ≤ 31), Finset.sum_empty]
+      norm_num
+
+lemma sum_Icc_recip_le_31 (N : ℕ) : ∑ n ∈ Finset.Icc 32 N, 1/((n:ℝ) * ((n:ℝ) - 1)) ≤ 1/31 := by
+  by_cases h : 32 ≤ N
+  · rw [sum_Icc_recip_eq N h]
+    have hNpos : (0:ℝ) < N := Nat.cast_pos.mpr (by omega)
+    have hinv : 0 ≤ 1/(N:ℝ) := div_nonneg zero_le_one hNpos.le
+    linarith
+  · rw [Finset.Icc_eq_empty (by omega : ¬ (32:ℕ) ≤ N), Finset.sum_empty]
+    norm_num
+
+/-! ## 素数乘积 ≤ 2 -/
+
+/-- 诸因子 ≥ 1 时乘积 ≥ 1（ℝ 版本）。 -/
+lemma one_le_prod_of_one_le' (t : Finset ℕ) (f : ℕ → ℝ) (hf : ∀ i ∈ t, 1 ≤ f i) :
+    1 ≤ ∏ i ∈ t, f i := by
+  classical
+  induction t using Finset.induction with
+  | empty => simp
+  | insert a t ha ih =>
+    rw [Finset.prod_insert ha]
+    calc (1:ℝ) = 1 * 1 := (mul_one 1).symm
+      _ ≤ 1 * ∏ i ∈ t, f i :=
+        mul_le_mul_of_nonneg_left
+          (ih (fun i hi => hf i (Finset.mem_insert_of_mem hi))) (by norm_num)
+      _ ≤ f a * ∏ i ∈ t, f i :=
+        mul_le_mul_of_nonneg_right (hf a (Finset.mem_insert_self a t))
+          (Finset.prod_nonneg (fun i hi => zero_le_one.trans
+            (hf i (Finset.mem_insert_of_mem hi))))
+
+theorem prod_kw_le_two (s : Finset ℕ) (hs : ∀ p ∈ s, p.Prime) (N : ℕ) (hN : ∀ p ∈ s, p ≤ N) :
+    ∏ p ∈ s, (1 + kw p) ≤ 2 := by
+  classical
+  have hkw : ∀ p ∈ s, kw p = 1/((p:ℝ) * ((p:ℝ) - 1)) := fun p hp => kw_prime (hs p hp)
+  set s1 : Finset ℕ := s.filter (fun p => p ≤ 31) with hs1def
+  set s2 : Finset ℕ := s.filter (fun p => ¬ p ≤ 31) with hs2def
+  have hunion : s1 ∪ s2 = s := by
+    rw [hs1def, hs2def, Finset.filter_union_filter_not_eq]
+  have hdisj : Disjoint s1 s2 := by
+    rw [hs1def, hs2def, Finset.disjoint_left]
+    intro x hx1 hx2
+    have h1 : x ≤ 31 := (Finset.mem_filter.mp hx1).2
+    have h2 : ¬ x ≤ 31 := (Finset.mem_filter.mp hx2).2
+    omega
+  have hsplit : ∏ p ∈ s, (1 + kw p) = (∏ p ∈ s1, (1 + kw p)) * (∏ p ∈ s2, (1 + kw p)) := by
+    rw [← Finset.prod_union hdisj, hunion]
+  -- 小素数部分：显式 11-素数乘积 ≤ 60/31
+  have hS31eq : (Finset.Icc 1 31).filter Nat.Prime
+      = ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) := by decide
+  have hs1sub : s1 ⊆ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) := by
+    intro p hp
+    have hp1 : p ∈ s := (Finset.mem_filter.mp hp).1
+    have hp2 : p ≤ 31 := (Finset.mem_filter.mp hp).2
+    have hpp : p.Prime := hs p hp1
+    have hlt : 1 < p := hpp.one_lt
+    rw [← hS31eq]
+    exact Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, hp2⟩, hpp⟩
+  have h31 : ∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ), (1 + kw p) ≤ 60/31 := by
+    have h2 : kw 2 = 1/((2:ℝ)*((2:ℝ)-1)) := kw_prime (by decide)
+    have h3 : kw 3 = 1/((3:ℝ)*((3:ℝ)-1)) := kw_prime (by decide)
+    have h5 : kw 5 = 1/((5:ℝ)*((5:ℝ)-1)) := kw_prime (by decide)
+    have h7 : kw 7 = 1/((7:ℝ)*((7:ℝ)-1)) := kw_prime (by decide)
+    have h11 : kw 11 = 1/((11:ℝ)*((11:ℝ)-1)) := kw_prime (by decide)
+    have h13 : kw 13 = 1/((13:ℝ)*((13:ℝ)-1)) := kw_prime (by decide)
+    have h17 : kw 17 = 1/((17:ℝ)*((17:ℝ)-1)) := kw_prime (by decide)
+    have h19 : kw 19 = 1/((19:ℝ)*((19:ℝ)-1)) := kw_prime (by decide)
+    have h23 : kw 23 = 1/((23:ℝ)*((23:ℝ)-1)) := kw_prime (by decide)
+    have h29 : kw 29 = 1/((29:ℝ)*((29:ℝ)-1)) := kw_prime (by decide)
+    have h31' : kw 31 = 1/((31:ℝ)*((31:ℝ)-1)) := kw_prime (by decide)
+    rw [Finset.prod_insert (by decide), Finset.prod_insert (by decide),
+      Finset.prod_insert (by decide), Finset.prod_insert (by decide),
+      Finset.prod_insert (by decide), Finset.prod_insert (by decide),
+      Finset.prod_insert (by decide), Finset.prod_insert (by decide),
+      Finset.prod_insert (by decide), Finset.prod_insert (by decide),
+      Finset.prod_singleton, h2, h3, h5, h7, h11, h13, h17, h19, h23, h29, h31']
+    norm_num
+  have hsmall : ∏ p ∈ s1, (1 + kw p) ≤ 60/31 := by
+    have hfac : ∀ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ), 1 ≤ 1 + kw p :=
+      fun p _ => le_add_of_nonneg_right (kw_nonneg p)
+    have h1 : ∏ p ∈ s1, (1 + kw p) ≤
+        (∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) \ s1, (1 + kw p)) *
+          (∏ p ∈ s1, (1 + kw p)) := by
+      have hb : 1 ≤ ∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) \ s1, (1 + kw p) :=
+        one_le_prod_of_one_le' _ _ (fun p hp => hfac p (Finset.mem_sdiff.mp hp).1)
+      have hc : 0 ≤ ∏ p ∈ s1, (1 + kw p) :=
+        Finset.prod_nonneg (fun p _ => add_nonneg zero_le_one (kw_nonneg p))
+      calc ∏ p ∈ s1, (1 + kw p) = 1 * ∏ p ∈ s1, (1 + kw p) := (one_mul _).symm
+        _ ≤ (∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) \ s1, (1 + kw p)) *
+              (∏ p ∈ s1, (1 + kw p)) := mul_le_mul_of_nonneg_right hb hc
+    have h2 : (∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ) \ s1, (1 + kw p)) *
+        (∏ p ∈ s1, (1 + kw p)) = ∏ p ∈ ({2,3,5,7,11,13,17,19,23,29,31} : Finset ℕ), (1 + kw p) :=
+      Finset.prod_sdiff hs1sub
+    exact le_trans h1 (h2 ▸ h31)
+  -- 大素数部分：≤ exp(1/31)
+  have hsub2 : s2 ⊆ Finset.Icc 32 N := by
+    intro p hp
+    have hp1 : p ∈ s := (Finset.mem_filter.mp hp).1
+    have hp2 : ¬ p ≤ 31 := (Finset.mem_filter.mp hp).2
+    have hpN : p ≤ N := hN p hp1
+    exact Finset.mem_Icc.mpr ⟨by omega, hpN⟩
+  have hpos : ∀ n ∈ Finset.Icc 32 N, 0 < (n:ℝ) * ((n:ℝ) - 1) := by
+    intro n hn
+    have h32 : (32:ℝ) ≤ n := by exact_mod_cast (Finset.mem_Icc.mp hn).1
+    exact mul_pos (by linarith) (by linarith)
+  have hbig : ∏ p ∈ s2, (1 + kw p) ≤ Real.exp (1/31) := by
+    have hfactor : ∀ p ∈ s2, 1 + kw p ≤ Real.exp (1/((p:ℝ) * ((p:ℝ) - 1))) := by
+      intro p hp
+      rw [hkw p (Finset.mem_filter.mp hp).1]
+      exact one_add_le_exp' _
+    have hstep1 : ∏ p ∈ s2, (1 + kw p)
+        ≤ ∏ p ∈ s2, Real.exp (1/((p:ℝ) * ((p:ℝ) - 1))) :=
+      Finset.prod_le_prod₀ (fun p _ => add_nonneg zero_le_one (kw_nonneg p)) hfactor
+    have hstep2 : ∏ p ∈ s2, Real.exp (1/((p:ℝ) * ((p:ℝ) - 1)))
+        = Real.exp (∑ p ∈ s2, 1/((p:ℝ) * ((p:ℝ) - 1))) := (Real.exp_sum s2 _).symm
+    have hsum2 : ∑ p ∈ s2, 1/((p:ℝ) * ((p:ℝ) - 1))
+        ≤ ∑ n ∈ Finset.Icc 32 N, 1/((n:ℝ) * ((n:ℝ) - 1)) :=
+      Finset.sum_le_sum_of_subset_of_nonneg hsub2
+        (fun n hn _ => div_nonneg zero_le_one (le_of_lt (hpos n hn)))
+    calc ∏ p ∈ s2, (1 + kw p)
+        ≤ ∏ p ∈ s2, Real.exp (1/((p:ℝ) * ((p:ℝ) - 1))) := hstep1
+      _ = Real.exp (∑ p ∈ s2, 1/((p:ℝ) * ((p:ℝ) - 1))) := hstep2
+      _ ≤ Real.exp (1/31) := Real.exp_le_exp.mpr (le_trans hsum2 (sum_Icc_recip_le_31 N))
+  have hexp31 : Real.exp (1/31) ≤ 31/30 := by
+    have h1 : Real.log (30/31) ≤ 30/31 - 1 := Real.log_le_sub_one_of_pos (by norm_num)
+    have h2 : (31:ℝ)/30 = (30/31)⁻¹ := by field_simp
+    have h3 : 1/31 ≤ Real.log ((31:ℝ)/30) := by rw [h2, Real.log_inv]; linarith
+    rw [← Real.exp_log (by norm_num : 0 < (31:ℝ)/30)]
+    exact Real.exp_le_exp.mpr h3
+  have hpos1 : 0 ≤ ∏ p ∈ s1, (1 + kw p) :=
+    Finset.prod_nonneg (fun p _ => add_nonneg zero_le_one (kw_nonneg p))
+  have hpos2 : 0 ≤ ∏ p ∈ s2, (1 + kw p) :=
+    Finset.prod_nonneg (fun p _ => add_nonneg zero_le_one (kw_nonneg p))
+  calc ∏ p ∈ s, (1 + kw p)
+      = (∏ p ∈ s1, (1 + kw p)) * (∏ p ∈ s2, (1 + kw p)) := hsplit
+    _ ≤ (60/31) * Real.exp (1/31) := mul_le_mul hsmall hbig hpos2 (by norm_num)
+    _ ≤ (60/31) * (31/30) := mul_le_mul_of_nonneg_left hexp31 (by norm_num)
+    _ = 2 := by norm_num
+
+/-! ## 主定理：平方自由除子的 kw-和 ≤ 2 -/
+
+/-- **K-引理**：`∑_{l≤N, squarefree} 1/(φ(l)·l) ≤ 2`（精确 Euler 乘积
+`∏_p (1 + 1/(p(p-1)))` 在 31 处截断：前 11 素数乘积 ≤ 60/31，尾部
+`exp(∑_{p>31} 1/(p(p-1))) ≤ exp(1/31) ≤ 31/30`，而 `(60/31)·(31/30) = 2`）。 -/
+theorem kw_sum_le_two (N : ℕ) : ∑ l ∈ (Finset.Icc 1 N).filter Squarefree, kw l ≤ 2 := by
+  classical
+  set s : Finset ℕ := (Finset.range (N+1)).filter Nat.Prime with hsdef
+  set P : ℕ := ∏ r ∈ s, r with hPdef
+  have hs : ∀ p ∈ s, p.Prime := fun p hp => (Finset.mem_filter.mp hp).2
+  have hP0 : P ≠ 0 := Finset.prod_ne_zero_iff.mpr (fun p hp => (hs p hp).ne_zero)
+  have hNle : ∀ p ∈ s, p ≤ N := fun p hp =>
+    Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hp).1)
+  have hsub : (Finset.Icc 1 N).filter Squarefree ⊆ P.divisors.filter Squarefree := by
+    intro l hl
+    have hI : l ∈ Finset.Icc 1 N := (Finset.mem_filter.mp hl).1
+    have hsq : Squarefree l := (Finset.mem_filter.mp hl).2
+    have h1l : 1 ≤ l := (Finset.mem_Icc.mp hI).1
+    have hl0 : l ≠ 0 := by omega
+    refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨?_, hP0⟩, hsq⟩
+    rw [← Nat.prod_primeFactors_of_squarefree hsq]
+    refine Finset.prod_dvd_prod_of_subset l.primeFactors s id
+      (fun p hp => Finset.mem_filter.mpr ⟨?_, ?_⟩)
+    · have hp1 : p ∣ l := Nat.dvd_of_mem_primeFactors hp
+      have hp2 : p ≤ l := Nat.le_of_dvd (Nat.pos_of_ne_zero hl0) hp1
+      exact Finset.mem_range.mpr (Nat.lt_succ_of_le
+        (le_trans hp2 (Finset.mem_Icc.mp hI).2))
+    · exact Nat.prime_of_mem_primeFactors hp
+  have hid : ∑ d ∈ P.divisors.filter Squarefree, kw d = ∏ r ∈ s, (1 + kw r) := by
+    have hnorm : (UniqueFactorizationMonoid.normalizedFactors P).toFinset = s := by
+      rw [Nat.factors_eq P]
+      exact primeFactors_prod_primes s hs
+    rw [Nat.sum_divisors_filter_squarefree hP0, hnorm, ← sum_powerset_kw s hs]
+    refine Finset.sum_congr rfl (fun S hS => ?_)
+    rw [Finset.prod_val]
+    exact congrArg kw (Finset.prod_congr rfl (fun _ _ => rfl))
+  calc ∑ l ∈ (Finset.Icc 1 N).filter Squarefree, kw l
+      ≤ ∑ d ∈ P.divisors.filter Squarefree, kw d :=
+        Finset.sum_le_sum_of_subset_of_nonneg hsub (fun d _ _ => kw_nonneg d)
+    _ = ∏ r ∈ s, (1 + kw r) := hid
+    _ ≤ 2 := prod_kw_le_two s hs N hNle
