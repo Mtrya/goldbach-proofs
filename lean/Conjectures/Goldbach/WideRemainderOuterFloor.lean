@@ -10008,3 +10008,240 @@ theorem tau_le_two_mul_sqrt_count (n : ℕ) (hn : n ≠ 0) :
     _ = 2 * T.card := by ring
 
 end DivisorPairing
+
+section LowWindowSum
+
+open Nat
+
+/-! ### 低窗加权和：素数幂递归 -/
+
+/-- 除子权 `k/φ(k)`. -/
+noncomputable def lowWt (k : ℕ) : ℝ := (k:ℝ) / (Nat.totient k : ℝ)
+
+/-- 加权低窗除和 `Σ_{k|n, (k:ℝ)≤X} (k/φ(k))·(1+ln(X/k))`. -/
+noncomputable def lowWindowSum (n : ℕ) (X : ℝ) : ℝ :=
+  ∑ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+    lowWt k * (1 + Real.log (X / (k:ℝ)))
+
+lemma lowWt_one : lowWt 1 = 1 := by
+  simp [lowWt, Nat.totient_one]
+
+lemma lowWt_prime_pow (p : ℕ) (hp : p.Prime) (i : ℕ) (hi : 0 < i) :
+    lowWt (p^i) = (p:ℝ)/((p:ℝ)-1) := by
+  obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le' hi
+  rw [hj]
+  have hpR1 : (p:ℝ) > 1 := by exact_mod_cast hp.one_lt
+  have hp1 : (p:ℝ) - 1 ≠ 0 := by linarith
+  have hpj : (p^j:ℝ) ≠ 0 := by exact_mod_cast pow_ne_zero j hp.ne_zero
+  have hcast : ((p - 1 : ℕ) : ℝ) = (p:ℝ) - 1 := Nat.cast_sub hp.one_lt.le
+  unfold lowWt
+  rw [Nat.totient_prime_pow_succ hp j, pow_succ]
+  push_cast
+  rw [hcast]
+  field_simp
+  try exact div_self hp1
+
+theorem lowWindowSum_prime_pow_mul (p : ℕ) (hp : p.Prime) (a : ℕ) (m : ℕ)
+    (hpm : ¬ p ∣ m) (hm : m ≠ 0) (X : ℝ) :
+    lowWindowSum (p^a * m) X
+      = lowWindowSum m X
+        + (p:ℝ)/((p:ℝ)-1) * ∑ j ∈ Finset.range a, lowWindowSum m (X / (p^(j+1) : ℕ)) := by
+  classical
+  -- divisors of m are nonzero
+  have hk0 : ∀ k ∈ m.divisors, k ≠ 0 := by
+    intro k hk
+    exact fun h => hm (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hk).1))
+  -- divisors of m are coprime to every power of p
+  have hcop : ∀ (i k : ℕ), k ∈ m.divisors → Nat.Coprime (p^i) k := by
+    intro i k hk
+    have h1 : ¬ p ∣ k := by
+      intro hd; exact hpm (Nat.dvd_trans hd (Nat.mem_divisors.mp hk).1)
+    exact (hp.coprime_pow_of_not_dvd h1).symm
+  -- divisor decomposition
+  have hdecomp : (p^a * m).divisors
+      = ((Finset.range (a+1)) ×ˢ m.divisors).image (fun c => p^c.1 * c.2) := by
+    rw [Nat.divisors_mul, Nat.divisors_prime_pow hp]
+    ext k
+    constructor
+    · intro hk
+      obtain ⟨d, hd, e, he, hde⟩ := Finset.mem_mul.mp hk
+      obtain ⟨j, hj, hdj⟩ := Finset.mem_map.mp hd
+      have hdj' : p^j = d := hdj
+      refine Finset.mem_image.mpr ⟨(j, e), Finset.mem_product.mpr ⟨hj, he⟩, ?_⟩
+      show p^j * e = k
+      rw [hdj']
+      exact hde
+    · intro hk
+      obtain ⟨c, hc, hce⟩ := Finset.mem_image.mp hk
+      obtain ⟨j, e⟩ := c
+      have hc' : j ∈ Finset.range (a+1) ∧ e ∈ m.divisors := Finset.mem_product.mp hc
+      have hce' : p^j * e = k := hce
+      exact Finset.mem_mul.mpr ⟨p^j, Finset.mem_map.mpr ⟨j, hc'.1, rfl⟩, e, hc'.2, hce'⟩
+  -- injectivity of (j, k) ↦ p^j * k on the product
+  set S : Finset (ℕ × ℕ) := (Finset.range (a+1)) ×ˢ m.divisors with hSdef
+  have hinj : Set.InjOn (fun c : ℕ × ℕ => p^c.1 * c.2) (S : Set (ℕ × ℕ)) := by
+    intro c1 hc1 c2 hc2 heq
+    obtain ⟨j, k⟩ := c1
+    obtain ⟨j', k'⟩ := c2
+    have h1 : j ∈ Finset.range (a+1) ∧ k ∈ m.divisors := Finset.mem_product.mp hc1
+    have h3 : j' ∈ Finset.range (a+1) ∧ k' ∈ m.divisors := Finset.mem_product.mp hc2
+    have hkm : k ∣ m := (Nat.mem_divisors.mp h1.2).1
+    have hkm' : k' ∣ m := (Nat.mem_divisors.mp h3.2).1
+    rcases le_total j j' with hle | hlt
+    · have heq' : p^j * k = p^j' * k' := heq
+      have hjeq : j' = j + (j' - j) := (Nat.add_sub_cancel' hle).symm
+      rw [hjeq, Nat.pow_add, Nat.mul_assoc] at heq'
+      have hsplit : k = p^(j' - j) * k' := mul_left_cancel₀ (pow_ne_zero j hp.ne_zero) heq'
+      by_contra hne
+      have hjne : j ≠ j' := by
+        intro h
+        subst h
+        have hkk : k = k' := by rw [hsplit, Nat.sub_self, pow_zero, one_mul]
+        exact hne (by rw [hkk])
+      have hjlt : j < j' := lt_of_le_of_ne hle hjne
+      have hpk : p ∣ k := by
+        have h1 : p ∣ p^(j' - j) := dvd_pow_self p (by omega)
+        refine Nat.dvd_trans h1 ?_
+        rw [hsplit]
+        exact Nat.dvd_mul_right _ k'
+      exact hpm (Nat.dvd_trans hpk hkm)
+    · have heq' : p^j' * k' = p^j * k := heq.symm
+      have hjeq : j = j' + (j - j') := (Nat.add_sub_cancel' hlt).symm
+      rw [hjeq, Nat.pow_add, Nat.mul_assoc] at heq'
+      have hsplit : k' = p^(j - j') * k := mul_left_cancel₀ (pow_ne_zero j' hp.ne_zero) heq'
+      by_contra hne
+      have hjne : j' ≠ j := by
+        intro h
+        subst h
+        have hkk : k' = k := by rw [hsplit, Nat.sub_self, pow_zero, one_mul]
+        exact hne (by rw [hkk])
+      have hjlt : j' < j := lt_of_le_of_ne hlt hjne
+      have hpk : p ∣ k' := by
+        have h1 : p ∣ p^(j - j') := dvd_pow_self p (by omega)
+        refine Nat.dvd_trans h1 ?_
+        rw [hsplit]
+        exact Nat.dvd_mul_right _ k
+      exact hpm (Nat.dvd_trans hpk hkm')
+  -- inner shift lemma
+  have hinner : ∀ (j : ℕ), ∑ k ∈ m.divisors,
+      (if ((p^j * k : ℕ):ℝ) ≤ X then lowWt (p^j * k) * (1 + Real.log (X / (p^j * k : ℕ))) else 0)
+      = lowWt (p^j) * lowWindowSum m (X / (p^j:ℕ)) := by
+    intro j
+    have hpjpos : 0 < ((p^j:ℕ):ℝ) := by exact_mod_cast Nat.pos_of_ne_zero (pow_ne_zero j hp.ne_zero)
+    have hshift : ∀ k ∈ m.divisors,
+        (((p^j * k : ℕ):ℝ) ≤ X ↔ (k:ℝ) ≤ X / (p^j:ℕ)) := by
+      intro k _
+      rw [le_div_iff₀ hpjpos]
+      push_cast
+      rw [mul_comm (k:ℝ) (p^j:ℝ)]
+    have hwmul : ∀ k ∈ m.divisors, lowWt (p^j * k) = lowWt (p^j) * lowWt k := by
+      intro k hk
+      have hkne : k ≠ 0 := hk0 k hk
+      have hφk : (Nat.totient k : ℝ) ≠ 0 := by
+        exact_mod_cast (Nat.totient_eq_zero.not.mpr hkne)
+      have hφpj : (Nat.totient (p^j) : ℝ) ≠ 0 := by
+        exact_mod_cast (Nat.totient_eq_zero.not.mpr (pow_ne_zero j hp.ne_zero))
+      unfold lowWt
+      rw [Nat.totient_mul (hcop j k hk)]
+      push_cast
+      field_simp
+    have hlog : ∀ k ∈ m.divisors,
+        X / (p^j * k : ℕ) = (X / (p^j:ℕ)) / (k:ℝ) := by
+      intro k _
+      push_cast
+      field_simp
+    calc ∑ k ∈ m.divisors, (if ((p^j * k : ℕ):ℝ) ≤ X then lowWt (p^j * k) * (1 + Real.log (X / (p^j * k : ℕ))) else 0)
+        = lowWt (p^j) * ∑ k ∈ m.divisors, (if (k:ℝ) ≤ X / (p^j:ℕ) then lowWt k * (1 + Real.log ((X / (p^j:ℕ)) / k)) else 0) := by
+          rw [Finset.mul_sum]
+          refine Finset.sum_congr rfl (fun k hk => ?_)
+          by_cases h : (k:ℝ) ≤ X / (p^j:ℕ)
+          · rw [if_pos ((hshift k hk).mpr h), if_pos h, hwmul k hk, hlog k hk]
+            ring
+          · rw [if_neg (fun hc => h ((hshift k hk).mp hc)), if_neg h]
+            ring
+      _ = lowWt (p^j) * lowWindowSum m (X / (p^j:ℕ)) := by
+          congr 1
+          rw [← Finset.sum_filter]
+          rfl
+  -- main computation
+  unfold lowWindowSum
+  rw [hdecomp, Finset.sum_filter, Finset.sum_image hinj, Finset.sum_product]
+  simp only []
+  calc ∑ j ∈ Finset.range (a+1), ∑ k ∈ m.divisors,
+        (if ((p^j * k : ℕ):ℝ) ≤ X then lowWt (p^j * k) * (1 + Real.log (X / (p^j * k : ℕ))) else 0)
+      = ∑ j ∈ Finset.range (a+1), lowWt (p^j) * lowWindowSum m (X / (p^j:ℕ)) :=
+          Finset.sum_congr rfl (fun j _ => hinner j)
+    _ = ∑ j ∈ Finset.range a, lowWt (p^(j+1)) * lowWindowSum m (X / (p^(j+1):ℕ))
+          + lowWt (p^0) * lowWindowSum m (X / (p^0:ℕ)) := Finset.sum_range_succ' _ a
+    _ = (p:ℝ)/((p:ℝ)-1) * ∑ j ∈ Finset.range a, lowWindowSum m (X / (p^(j+1) : ℕ))
+          + lowWindowSum m X := by
+          have hsum : ∑ j ∈ Finset.range a, lowWt (p^(j+1)) * lowWindowSum m (X / (p^(j+1):ℕ))
+              = (p:ℝ)/((p:ℝ)-1) * ∑ j ∈ Finset.range a, lowWindowSum m (X / (p^(j+1) : ℕ)) := by
+            refine Eq.trans (Finset.sum_congr rfl (fun j hj => by
+              rw [lowWt_prime_pow p hp (j+1) (Nat.succ_pos j)])) ?_
+            rw [← Finset.mul_sum]
+          have h1 : lowWt (p^0) * lowWindowSum m (X / (p^0 : ℕ)) = lowWindowSum m X := by
+            simp [lowWt_one]
+          rw [hsum, h1, add_comm]
+    _ = lowWindowSum m X
+          + (p:ℝ)/((p:ℝ)-1) * ∑ j ∈ Finset.range a, lowWindowSum m (X / (p^(j+1) : ℕ)) :=
+          add_comm _ _
+
+/-- **低窗势能上界**：`Σ_{k|n, k≤X} (k/φ(k))(1+ln(X/k)) ≤ 2√X·Σ_{k|n} √k/φ(k)`. -/
+theorem lowWindowSum_le_two_sqrt (n : ℕ) (hn : n ≠ 0) (X : ℝ) (hX : 0 ≤ X) :
+    lowWindowSum n X
+      ≤ 2 * Real.sqrt X * ∑ k ∈ n.divisors, (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := by
+  have hkpos : ∀ k ∈ n.divisors, 0 < k := by
+    intro k hk
+    have hk0 : k ≠ 0 := by
+      intro h
+      exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hk).1))
+    exact Nat.pos_of_ne_zero hk0
+  have hterm : ∀ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+      lowWt k * (1 + Real.log (X / (k:ℝ)))
+      ≤ 2 * Real.sqrt X * (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := by
+    intro k hk
+    obtain ⟨hkd, _⟩ := Finset.mem_filter.mp hk
+    have hkle : (k:ℝ) ≤ X := (Finset.mem_filter.mp hk).2
+    have hk0 : k ≠ 0 := by
+      intro h
+      exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hkd).1))
+    have hkposR : 0 < (k:ℝ) := by exact_mod_cast (Nat.pos_of_ne_zero hk0)
+    have hu1 : 1 ≤ X / (k:ℝ) := (one_le_div hkposR).mpr hkle
+    have hlog2 : 1 + Real.log (X / (k:ℝ)) ≤ 2 * Real.sqrt (X / (k:ℝ)) := by
+      have h1 : Real.log (Real.sqrt (X / (k:ℝ))) ≤ Real.sqrt (X / (k:ℝ)) - 1 :=
+        Real.log_le_sub_one_of_pos (Real.sqrt_pos.mpr (show 0 < X / (k:ℝ) by linarith [hu1]))
+      rw [Real.log_sqrt (by linarith [hu1])] at h1
+      have h2 : 0 ≤ Real.sqrt (X / (k:ℝ)) := Real.sqrt_nonneg _
+      linarith
+    have hsqrtdiv : Real.sqrt (X / (k:ℝ)) = Real.sqrt X / Real.sqrt (k:ℝ) :=
+      Real.sqrt_div hX (k:ℝ)
+    calc lowWt k * (1 + Real.log (X / (k:ℝ)))
+        ≤ lowWt k * (2 * Real.sqrt (X / (k:ℝ))) :=
+          mul_le_mul_of_nonneg_left hlog2 (by unfold lowWt; positivity)
+      _ = 2 * Real.sqrt X * (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := by
+          unfold lowWt
+          rw [hsqrtdiv]
+          push_cast
+          field_simp
+          rw [pow_two, Real.mul_self_sqrt hkposR.le]
+          ring
+  calc lowWindowSum n X
+      = ∑ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+          lowWt k * (1 + Real.log (X / (k:ℝ))) := rfl
+    _ ≤ ∑ k ∈ n.divisors.filter (fun k : ℕ => (k:ℝ) ≤ X),
+          2 * Real.sqrt X * (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := Finset.sum_le_sum hterm
+    _ ≤ ∑ k ∈ n.divisors, 2 * Real.sqrt X * (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) (fun i hi _ => by
+            have hi0 : i ≠ 0 := by
+              intro h
+              exact hn (Nat.eq_zero_of_zero_dvd (h ▸ (Nat.mem_divisors.mp hi).1))
+            have hφ : (0:ℝ) < Nat.totient i := by
+              exact_mod_cast Nat.totient_pos.mpr (Nat.pos_of_ne_zero hi0)
+            have h1 : 0 ≤ Real.sqrt X := Real.sqrt_nonneg X
+            have h2 : 0 ≤ Real.sqrt (i:ℝ) := Real.sqrt_nonneg i
+            exact mul_nonneg (mul_nonneg (by norm_num) h1) (div_nonneg h2 (le_of_lt hφ)))
+    _ = 2 * Real.sqrt X * ∑ k ∈ n.divisors, (Real.sqrt (k:ℝ) / (Nat.totient k : ℝ)) := by
+          rw [Finset.mul_sum]
+
+end LowWindowSum
