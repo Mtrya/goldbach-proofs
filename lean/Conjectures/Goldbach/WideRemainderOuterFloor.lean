@@ -9627,3 +9627,156 @@ theorem tb_sum_totient_sq_le (N : ℕ) :
       _ = 36 * (1 + Real.log N) := by ring
 
 end TotientSquareSum
+
+/-! ### Σ_{g|n} g/φ(g) = Π_{p|n} (2p-1)/(p-1)：hlow 小除子加权和的输入 -/
+
+section DivisorSumTotient
+
+open Nat
+
+/-! ### Σ_{g|n} g/φ(g) = Π_{p|n} (2p-1)/(p-1)（squarefree n）-/
+
+open Nat
+
+/-- 素数乘法的除子分解：`p ∤ m` 时 `(p*m)` 的除子是 `m` 的除子与 `p·(m 的除子)` 的并。 -/
+theorem divisors_prime_mul_union {p m : ℕ} (hp : p.Prime) (hm : m ≠ 0) (hpm : ¬ p ∣ m) :
+    (p * m).divisors = m.divisors ∪ Finset.image (fun d => p * d) m.divisors := by
+  apply Finset.ext
+  intro g
+  simp only [Nat.mem_divisors, Finset.mem_union, Finset.mem_image]
+  have hp0 : p ≠ 0 := hp.ne_zero
+  constructor
+  · rintro ⟨hg, _⟩
+    by_cases hpg : p ∣ g
+    · right
+      refine ⟨g / p, ⟨?_, hm⟩, Nat.mul_div_cancel' hpg⟩
+      have h1 : p * (g / p) ∣ p * m := by rw [Nat.mul_div_cancel' hpg]; exact hg
+      obtain ⟨c, hc⟩ := h1
+      exact Dvd.intro c (mul_left_cancel₀ hp0 (by rw [hc]; ring))
+    · left
+      refine ⟨?_, hm⟩
+      have hcop : p.Coprime g := hp.coprime_iff_not_dvd.mpr hpg
+      exact (Nat.Coprime.dvd_mul_left hcop.symm).mp hg
+  · rintro (⟨hg, _⟩ | ⟨d, hd, rfl⟩)
+    · exact ⟨hg.mul_left p, mul_ne_zero hp0 hm⟩
+    · exact ⟨Nat.mul_dvd_mul_left p hd.1, mul_ne_zero hp0 hm⟩
+
+/-- 强归纳主体。 -/
+private theorem sum_div_totient_eq_prod_aux (n : ℕ)
+    (ih : ∀ k, k < n → Squarefree k →
+      (∑ g ∈ k.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+        = ∏ q ∈ k.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ) - 1))
+    (hn : Squarefree n) :
+    (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+      = ∏ q ∈ n.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ) - 1) := by
+  classical
+  rcases Nat.lt_or_ge n 2 with hsmall | hbig
+  · have hn01 : n = 0 ∨ n = 1 := by omega
+    rcases hn01 with h0 | h0
+    · subst h0
+      have h2 := hn (2 * 2) (Nat.dvd_zero ((2 * 2) * (2 * 2)))
+      norm_num [Nat.isUnit_iff] at h2
+    · subst h0
+      simp [Nat.divisors_one, Nat.primeFactors_one, Nat.totient_one]
+  · obtain ⟨p, hp, hpn⟩ := Nat.exists_prime_and_dvd (by omega : n ≠ 1)
+    set m := n / p with hmdef
+    have hn0 : n ≠ 0 := by omega
+    have hp1 : 1 < p := hp.one_lt
+    have hmul : p * m = n := Nat.mul_div_cancel' hpn
+    have hplt : m < n := Nat.div_lt_self (Nat.pos_of_ne_zero hn0) (by omega)
+    have hmn : m ∣ n := ⟨p, by rw [Nat.mul_comm, hmul]⟩
+    have hmsf : Squarefree m := hn.squarefree_of_dvd hmn
+    have hp2 : ¬ p * p ∣ n := fun hc => Nat.squarefree_iff_prime_squarefree.mp hn p hp hc
+    have hpm : ¬ p ∣ m := by
+      intro hc
+      obtain ⟨c, hc2⟩ := hc
+      refine hp2 (Dvd.intro c ?_)
+      have h1 : p * m = p * p * c := by rw [hc2]; ring
+      rw [hmul] at h1
+      exact h1.symm
+    have hpn' : p ≤ n := Nat.le_of_dvd (Nat.pos_of_ne_zero hn0) hpn
+    have hne0 : m ≠ 0 := ne_of_gt (Nat.div_pos hpn' (by omega))
+    have hp2r : (2:ℝ) ≤ (p:ℝ) := by exact_mod_cast (show 2 ≤ p by omega)
+    have hp1r : ((p:ℝ) - 1) ≠ 0 := by linarith
+    -- 除子分解与和的拆分
+    have hdiv : n.divisors = m.divisors ∪ Finset.image (fun d => p * d) m.divisors := by
+      rw [← hmul]
+      exact divisors_prime_mul_union hp hne0 hpm
+    have hdisj : Disjoint m.divisors (Finset.image (fun d => p * d) m.divisors) := by
+      refine Finset.disjoint_right.mpr (fun x hx hmem => ?_)
+      obtain ⟨d, hd, rfl⟩ := Finset.mem_image.mp hx
+      have hx1 : p * d ∣ m := (Nat.mem_divisors.mp hmem).1
+      exact hpm (Nat.dvd_trans (Dvd.intro d rfl) hx1)
+    have hinj : ∀ x ∈ m.divisors, ∀ y ∈ m.divisors, p * x = p * y → x = y :=
+      fun x _ y _ h => mul_left_cancel₀ hp.ne_zero h
+    have hsum : (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+        = (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ))
+          + (∑ d ∈ m.divisors, ((p*d:ℕ):ℝ)/(Nat.totient (p*d) : ℝ)) := by
+      rw [hdiv, Finset.sum_union hdisj, Finset.sum_image hinj]
+    have hreindex : (∑ d ∈ m.divisors, ((p*d:ℕ):ℝ)/(Nat.totient (p*d) : ℝ))
+        = ((p:ℝ)/(Nat.totient p : ℝ)) * (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ)) := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl (fun d hd => ?_)
+      have hd1 : d ∣ m := (Nat.mem_divisors.mp hd).1
+      have hd0 : d ≠ 0 := fun h0 => hne0 (Nat.eq_zero_of_zero_dvd (h0 ▸ hd1))
+      have hφd0 : (Nat.totient d : ℝ) ≠ 0 := by
+        exact_mod_cast ne_of_gt (Nat.totient_pos.mpr (by omega))
+      have hφp0 : (Nat.totient p : ℝ) ≠ 0 := by
+        have h : (0:ℕ) < Nat.totient p := Nat.totient_pos.mpr (Nat.pos_of_ne_zero hp.ne_zero)
+        exact_mod_cast ne_of_gt h
+      have hcop : p.Coprime d := by
+        refine hp.coprime_iff_not_dvd.mpr (fun hc => hpm ?_)
+        exact Nat.dvd_trans hc hd1
+      have hφn : Nat.totient (p * d) = Nat.totient p * Nat.totient d := Nat.totient_mul hcop
+      rw [hφn, Nat.cast_mul, _root_.div_mul_div_comm, Nat.cast_mul]
+    have hstep2 : (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ))
+          + (∑ d ∈ m.divisors, ((p*d:ℕ):ℝ)/(Nat.totient (p*d) : ℝ))
+        = (((2:ℝ)*p - 1)/((p:ℝ)-1)) * (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ)) := by
+      rw [hreindex]
+      have hφp : ((Nat.totient p : ℕ) : ℝ) = (p:ℝ) - 1 := by
+        have h1 : (Nat.totient p : ℕ) = p - 1 := Nat.totient_prime hp
+        rw [h1, Nat.cast_sub (show (1:ℕ) ≤ p by omega)]
+        norm_num
+      rw [hφp]
+      field_simp
+      ring
+    -- 素因子集合与乘积拆分
+    have hpf : n.primeFactors = insert p m.primeFactors := by
+      rw [← hmul, Nat.primeFactors_mul hp.ne_zero hne0, Nat.Prime.primeFactors hp,
+        Finset.singleton_union]
+    have hpnotmem : p ∉ m.primeFactors := by
+      rw [Nat.mem_primeFactors_of_ne_zero hne0]
+      exact fun hc => hpm hc.2
+    calc (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+        = (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ))
+            + (∑ d ∈ m.divisors, ((p*d:ℕ):ℝ)/(Nat.totient (p*d) : ℝ)) := hsum
+      _ = (((2:ℝ)*p - 1)/((p:ℝ)-1)) * (∑ d ∈ m.divisors, (d:ℝ)/(Nat.totient d : ℝ)) := hstep2
+      _ = (((2:ℝ)*p - 1)/((p:ℝ)-1)) *
+            (∏ q ∈ m.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ)-1)) := by
+          rw [ih m hplt hmsf]
+      _ = ∏ q ∈ n.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ)-1) := by
+          rw [hpf, Finset.prod_insert hpnotmem]
+
+/-- **平方自由除子和恒等式**：`Σ_{g∣n} g/φ(g) = Π_{p∣n} (2p−1)/(p−1)`。 -/
+theorem sum_div_totient_eq_prod (n : ℕ) (hn : Squarefree n) :
+    (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+      = ∏ q ∈ n.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ) - 1) := by
+  exact Nat.strong_induction_on (motive := fun k => Squarefree k →
+    (∑ g ∈ k.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+      = ∏ q ∈ k.primeFactors, ((2:ℝ)*q - 1)/((q:ℝ) - 1)) n
+    (fun k ih => sum_div_totient_eq_prod_aux k ih) hn
+
+/-- 推论：平方自由 `n` 的除子和 `Σ_{g∣n} g/φ(g) ≤ 3^ω(n)`。 -/
+theorem sum_div_totient_le_three_pow (n : ℕ) (hn : Squarefree n) :
+    (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ)) ≤ (3:ℝ)^(n.primeFactors.card) := by
+  rw [sum_div_totient_eq_prod n hn, ← Finset.prod_const]
+  refine tb_prod_le_prod _ _ _ (fun q hq => ?_) (fun q hq => ?_)
+  · have hq2 : (2:ℕ) ≤ q := (Nat.prime_of_mem_primeFactors hq).two_le
+    have hp2r : (2:ℝ) ≤ (q:ℝ) := Nat.cast_le.mpr hq2
+    exact div_nonneg (by linarith) (by linarith)
+  · have hq2 : (2:ℕ) ≤ q := (Nat.prime_of_mem_primeFactors hq).two_le
+    have hp2r : (2:ℝ) ≤ (q:ℝ) := Nat.cast_le.mpr hq2
+    rw [div_le_iff₀ (by linarith)]
+    linarith
+
+end DivisorSumTotient
