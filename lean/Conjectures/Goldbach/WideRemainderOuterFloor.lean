@@ -12974,3 +12974,916 @@ theorem goldG_bound (n : ℕ) (hn : 1 ≤ n) : goldG n ≤ (2039:ℝ)/10 * (n:�
   refine le_trans key ?_
   refine mul_le_mul_of_nonneg_right (le_trans (prod_cBound_le n) primes47_prod_le) ?_
   exact Real.rpow_nonneg (Nat.cast_nonneg n) _
+
+/-! ## 模型和的分层上界 -/
+
+section ModelLayering
+
+/-- 点态放缩：质量衰减（H1）与系数 φ 界（H2）合成低窗除子权。 -/
+theorem key_frac (mass : ℕ → ℝ) (coef : ℕ → ℝ) (qq : ℕ)
+    (g m φg φm φq q c1 : ℝ)
+    (hg : 0 < g) (hm : 0 < m) (hφg : 0 < φg) (hφm : 0 < φm) (hφq : 0 < φq)
+    (hle : φg * φm ≤ φq) (hc1 : 0 ≤ c1) (hq0 : 0 < qq) (hqeq : (qq:ℝ) = g * m)
+    (hH1 : mass qq ≤ (qq:ℝ) * c1) (hH2 : |coef qq| ≤ φg / φq^2)
+    (hmn : 0 ≤ mass qq) :
+    |coef qq| * mass qq ≤ c1 * ((g / φg) * (m / φm^2)) := by
+  have hkey : (φg / φq^2) * (qq:ℝ) ≤ (g / φg) * (m / φm^2) := by
+    rw [hqeq, div_mul_eq_mul_div, ← mul_div_mul_comm,
+      div_le_div_iff₀ (by positivity : (0:ℝ) < φq^2) (by positivity : (0:ℝ) < φg * φm^2)]
+    have hgm : (0:ℝ) ≤ g * m := by positivity
+    calc (φg * (g * m)) * (φg * φm^2) = (φg * φm) * (φg * φm) * (g * m) := by ring
+      _ ≤ φq * φq * (g * m) :=
+          mul_le_mul_of_nonneg_right (mul_self_le_mul_self (by positivity) hle) hgm
+      _ = (g * m) * φq^2 := by ring
+  calc |coef qq| * mass qq
+      ≤ (φg / φq^2) * ((qq:ℝ) * c1) := mul_le_mul hH2 hH1 hmn (by positivity)
+    _ = c1 * ((φg / φq^2) * (qq:ℝ)) := by ring
+    _ ≤ c1 * ((g / φg) * (m / φm^2)) := mul_le_mul_of_nonneg_left hkey hc1
+
+/-- 分层核心：逐点放缩 + `q = gcd·(q/gcd)` 重排为除子和。 -/
+theorem layering_core (n A : ℕ) (hn : n ≠ 0) (c1 : ℝ) (hc1 : 0 ≤ c1)
+    (mass : ℕ → ℝ) (coef : ℕ → ℝ)
+    (h1 : ∀ q : ℕ, 0 < q → mass q ≤ (q:ℝ) * c1)
+    (h2 : ∀ q : ℕ, 0 < q → |coef q| ≤ (Nat.totient (Nat.gcd q n) : ℝ) / (Nat.totient q : ℝ)^2)
+    (hm : ∀ q : ℕ, 0 < q → 0 ≤ mass q) :
+    (∑ q ∈ Finset.Icc 1 A, |coef q| * mass q)
+      ≤ c1 * ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+  classical
+  have hpt : ∀ q ∈ Finset.Icc 1 A, |coef q| * mass q ≤
+      c1 * (lowWt (Nat.gcd q n) *
+        ((q / Nat.gcd q n : ℝ) / ((Nat.totient (q / Nat.gcd q n) : ℕ) : ℝ)^2)) := by
+    intro q hq
+    have hq0 : 0 < q := (Finset.mem_Icc.mp hq).1
+    have hg1 : 0 < Nat.gcd q n := Nat.gcd_pos_of_pos_left n hq0
+    have hgq : Nat.gcd q n ∣ q := Nat.gcd_dvd_left q n
+    have hm1 : 0 < q / Nat.gcd q n := Nat.div_pos (Nat.le_of_dvd hq0 hgq) hg1
+    have hφg : (0:ℝ) < Nat.totient (Nat.gcd q n) := by exact_mod_cast Nat.totient_pos.mpr hg1
+    have hφm : (0:ℝ) < Nat.totient (q / Nat.gcd q n) := by
+      exact_mod_cast Nat.totient_pos.mpr hm1
+    have hφq : (0:ℝ) < Nat.totient q := by exact_mod_cast Nat.totient_pos.mpr hq0
+    have hle : (Nat.totient (Nat.gcd q n) : ℝ) * (Nat.totient (q / Nat.gcd q n) : ℝ)
+        ≤ (Nat.totient q : ℝ) := by
+      have hsup := Nat.totient_super_multiplicative (Nat.gcd q n) (q / Nat.gcd q n)
+      rw [show Nat.gcd q n * (q / Nat.gcd q n) = q from by
+        rw [mul_comm]; exact Nat.div_mul_cancel hgq] at hsup
+      exact_mod_cast hsup
+    have hqeq : (q:ℝ) = (Nat.gcd q n : ℝ) * (q / Nat.gcd q n : ℝ) := by
+      rw [mul_comm, div_mul_cancel₀ (q:ℝ) (by exact_mod_cast ne_of_gt hg1 :
+        (Nat.gcd q n : ℝ) ≠ 0)]
+    exact key_frac mass coef q (Nat.gcd q n : ℝ) (q / Nat.gcd q n : ℝ)
+      (Nat.totient (Nat.gcd q n) : ℝ) (Nat.totient (q / Nat.gcd q n) : ℝ)
+      (Nat.totient q : ℝ) (q:ℝ) c1
+      (Nat.cast_pos.mpr hg1) (by positivity) hφg hφm hφq hle hc1 hq0 hqeq
+      (h1 q hq0) (h2 q hq0) (hm q hq0)
+  have hstep2 : (∑ q ∈ Finset.Icc 1 A,
+        lowWt (Nat.gcd q n) *
+          ((q / Nat.gcd q n : ℝ) / ((Nat.totient (q / Nat.gcd q n) : ℕ) : ℝ)^2))
+      ≤ ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+    have hinj : ∀ q ∈ Finset.Icc 1 A, ∀ q' ∈ Finset.Icc 1 A,
+        (Nat.gcd q n, q / Nat.gcd q n) = (Nat.gcd q' n, q' / Nat.gcd q' n) → q = q' := by
+      intro q _ q' _ hp
+      have hd : Nat.gcd q n = Nat.gcd q' n := by simpa using congrArg Prod.fst hp
+      have hmd : q / Nat.gcd q n = q' / Nat.gcd q' n := by simpa using congrArg Prod.snd hp
+      have e1 : q = Nat.gcd q n * (q / Nat.gcd q n) := by
+        rw [mul_comm]; exact (Nat.div_mul_cancel (Nat.gcd_dvd_left q n)).symm
+      have e2 : q' = Nat.gcd q' n * (q' / Nat.gcd q' n) := by
+        rw [mul_comm]; exact (Nat.div_mul_cancel (Nat.gcd_dvd_left q' n)).symm
+      rw [e1, e2, hmd, hd]
+    have hsub : (Finset.Icc 1 A).image (fun q : ℕ => (Nat.gcd q n, q / Nat.gcd q n))
+        ⊆ (n.divisors ×ˢ Finset.Icc 1 A).filter (fun p : ℕ × ℕ => p.2 ≤ A / p.1) := by
+      intro p hp
+      obtain ⟨q, hq, hp'⟩ := Finset.mem_image.mp hp
+      have hp1 : p.1 = Nat.gcd q n := by rw [← hp']
+      have hp2 : p.2 = q / Nat.gcd q n := by rw [← hp']
+      have hd : p.1 ∣ n := by rw [hp1]; exact Nat.gcd_dvd_right q n
+      have hm1 : 1 ≤ p.2 := by
+        rw [hp2]
+        exact Nat.div_pos (Nat.le_of_dvd (Finset.mem_Icc.mp hq).1 (Nat.gcd_dvd_left q n))
+          (Nat.gcd_pos_of_pos_left n (Finset.mem_Icc.mp hq).1)
+      have hm2 : p.2 ≤ A / p.1 := by
+        rw [hp1, hp2, Nat.le_div_iff_mul_le (Nat.gcd_pos_of_pos_left n (Finset.mem_Icc.mp hq).1),
+          Nat.div_mul_cancel (Nat.gcd_dvd_left q n)]
+        exact (Finset.mem_Icc.mp hq).2
+      refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr
+        ⟨Nat.mem_divisors.mpr ⟨hd, hn⟩, Finset.mem_Icc.mpr ⟨hm1, le_trans hm2
+          (Nat.div_le_self A p.1)⟩⟩, hm2⟩
+    have hnn : ∀ p ∈ (n.divisors ×ˢ Finset.Icc 1 A).filter (fun p : ℕ × ℕ => p.2 ≤ A / p.1),
+        0 ≤ lowWt p.1 * ((p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2) := by
+      intro p hp
+      obtain ⟨hp1, _⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hd, hmd⟩ := Finset.mem_product.mp hp1
+      have hd1 : 0 < p.1 := by
+        by_contra hcon
+        push_neg at hcon
+        have hp0 : p.1 = 0 := le_antisymm hcon (Nat.zero_le _)
+        rw [hp0] at hd
+        exact hn (Nat.eq_zero_of_zero_dvd (Nat.mem_divisors.mp hd).1)
+      have ha : 0 ≤ lowWt p.1 := by unfold lowWt; positivity
+      have hb : 0 ≤ (p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2 := by positivity
+      exact mul_nonneg ha hb
+    have hIcc : ∀ d ∈ n.divisors,
+        (Finset.Icc 1 A).filter (fun m => m ≤ A / d) = Finset.Icc 1 (A / d) := by
+      intro d hd
+      ext m
+      simp only [Finset.mem_filter, Finset.mem_Icc]
+      constructor
+      · rintro ⟨⟨h1, _⟩, hle⟩; exact ⟨h1, hle⟩
+      · rintro ⟨h1, hle⟩
+        exact ⟨⟨h1, le_trans hle (Nat.div_le_self A d)⟩, hle⟩
+    calc (∑ q ∈ Finset.Icc 1 A,
+            lowWt (Nat.gcd q n) *
+              ((q / Nat.gcd q n : ℝ) / ((Nat.totient (q / Nat.gcd q n) : ℕ) : ℝ)^2))
+        = ∑ p ∈ (Finset.Icc 1 A).image (fun q : ℕ => (Nat.gcd q n, q / Nat.gcd q n)),
+            lowWt p.1 * ((p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2) := by
+          rw [Finset.sum_image hinj]
+          refine Finset.sum_congr rfl fun x hx => ?_
+          simp only [lowWt]
+          rw [Nat.cast_div (Nat.gcd_dvd_left x n)
+            (Nat.cast_ne_zero.mpr (ne_of_gt
+              (Nat.gcd_pos_of_pos_left n (Finset.mem_Icc.mp hx).1)))]
+      _ ≤ ∑ p ∈ (n.divisors ×ˢ Finset.Icc 1 A).filter (fun p : ℕ × ℕ => p.2 ≤ A / p.1),
+            lowWt p.1 * ((p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2) :=
+          Finset.sum_le_sum_of_subset_of_nonneg hsub
+            (fun i hi _ => hnn i hi)
+      _ = ∑ p ∈ n.divisors ×ˢ Finset.Icc 1 A,
+            if p.2 ≤ A / p.1 then lowWt p.1 * ((p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2) else 0 := by
+          rw [← Finset.sum_filter]
+      _ = ∑ d ∈ n.divisors, ∑ m ∈ Finset.Icc 1 A,
+            if m ≤ A / d then lowWt d * ((m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) else 0 :=
+          Finset.sum_product n.divisors (Finset.Icc 1 A) (fun p : ℕ × ℕ =>
+            if p.2 ≤ A / p.1 then lowWt p.1 * ((p.2:ℝ) / ((Nat.totient p.2 : ℕ) : ℝ)^2) else 0)
+      _ = ∑ d ∈ n.divisors, ∑ m ∈ Finset.Icc 1 (A / d),
+            lowWt d * ((m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+          refine Finset.sum_congr rfl fun d hd => ?_
+          rw [← Finset.sum_filter, hIcc d hd]
+      _ = ∑ d ∈ n.divisors, lowWt d *
+              (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+          refine Finset.sum_congr rfl fun d _ => ?_
+          rw [← Finset.mul_sum]
+  calc (∑ q ∈ Finset.Icc 1 A, |coef q| * mass q)
+      ≤ ∑ q ∈ Finset.Icc 1 A, c1 * (lowWt (Nat.gcd q n) *
+          ((q / Nat.gcd q n : ℝ) / ((Nat.totient (q / Nat.gcd q n) : ℕ) : ℝ)^2)) :=
+        Finset.sum_le_sum fun q hq => hpt q hq
+    _ = c1 * ∑ q ∈ Finset.Icc 1 A, lowWt (Nat.gcd q n) *
+          ((q / Nat.gcd q n : ℝ) / ((Nat.totient (q / Nat.gcd q n) : ℕ) : ℝ)^2) := by
+        rw [← Finset.mul_sum]
+    _ ≤ c1 * ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) :=
+        mul_le_mul_of_nonneg_left hstep2 hc1
+
+/-- 低窗模型和的分层上界：H1 + H2 给出除子和 × `n^{5/6}/(2Qf)`. -/
+theorem modelAbs_le_layered (n A : ℕ) (hn63 : 2^63 ≤ n) :
+    ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+      ≤ ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+  classical
+  have hn0 : n ≠ 0 := by omega
+  have hsub : Finset.Ioc (Qf n) A ⊆ Finset.Icc 1 A := by
+    intro q hq
+    exact Finset.mem_Icc.mpr ⟨le_trans (Qf_pos n) (Finset.mem_Ioc.mp hq).1.le,
+      (Finset.mem_Ioc.mp hq).2⟩
+  have hc1 : 0 ≤ (n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ)) :=
+    div_nonneg (Real.rpow_nonneg (Nat.cast_nonneg n) _) (by positivity)
+  have hcore := layering_core n A hn0 _ hc1 (annMassOuter n) (modelCoeff n)
+    (fun q hq => by
+      have h := annMassOuter_le_decay n q hn63 hq
+      rw [mul_div_assoc] at h
+      exact h)
+    (fun q hq => modelCoeff_abs_le n q hq)
+    (fun q hq => annMassOuter_nonneg n q hn63 hq)
+  have hrest : 0 ≤ ∑ q ∈ Finset.Icc 1 A \ Finset.Ioc (Qf n) A,
+      |modelCoeff n q| * annMassOuter n q :=
+    Finset.sum_nonneg fun q hq => mul_nonneg (abs_nonneg _)
+      (annMassOuter_nonneg n q hn63 ((Finset.mem_Icc.mp (Finset.mem_sdiff.mp hq).1).1))
+  have hsplit2 : ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+      + ∑ q ∈ Finset.Icc 1 A \ Finset.Ioc (Qf n) A,
+          |modelCoeff n q| * annMassOuter n q
+      = ∑ q ∈ Finset.Icc 1 A, |modelCoeff n q| * annMassOuter n q := by
+    rw [add_comm]
+    exact Finset.sum_sdiff hsub
+  calc ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+      ≤ ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+        + ∑ q ∈ Finset.Icc 1 A \ Finset.Ioc (Qf n) A,
+          |modelCoeff n q| * annMassOuter n q :=
+        le_add_of_nonneg_right hrest
+    _ = ∑ q ∈ Finset.Icc 1 A, |modelCoeff n q| * annMassOuter n q := hsplit2
+    _ ≤ ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := hcore
+
+/-- 内层 `T` 和经 `tb_sum_totient_sq_le_eight` 控制在 `8·lowWindowSum`. -/
+theorem divisorsT_le_lowWindowSum (n A : ℕ) :
+    ∑ d ∈ n.divisors, lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+      ≤ 8 * lowWindowSum n A := by
+  classical
+  have hpos : ∀ d ∈ n.divisors, 0 < d := by
+    intro d hd
+    have hd0 : d ≠ 0 := by
+      intro h
+      subst h
+      exact (Nat.mem_divisors.mp hd).2 (Nat.eq_zero_of_zero_dvd (Nat.mem_divisors.mp hd).1)
+    exact Nat.pos_of_ne_zero hd0
+  have hzero : ∀ d ∈ n.divisors, A < d →
+      lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) = 0 := by
+    intro d _ hlt
+    have hA0 : A / d = 0 := Nat.div_eq_of_lt hlt
+    simp [hA0]
+  have hsplit : ∑ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+      lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+      = ∑ d ∈ n.divisors, lowWt d * (∑ m ∈ Finset.Icc 1 (A / d),
+          (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := by
+    refine Finset.sum_subset (Finset.filter_subset _ _) ?_
+    intro d hd hnot
+    refine hzero d hd ?_
+    by_contra hcon
+    exact hnot (Finset.mem_filter.mpr ⟨hd, by exact_mod_cast (le_of_not_gt hcon)⟩)
+  have hT : ∀ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+      lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+        ≤ lowWt d * (8 * (1 + Real.log ((A:ℝ) / (d:ℝ)))) := by
+    intro d hd
+    obtain ⟨hd0, hdA⟩ := Finset.mem_filter.mp hd
+    have hdA' : d ≤ A := by exact_mod_cast hdA
+    have hd1 : 1 ≤ A / d := Nat.div_pos hdA' (hpos d hd0)
+    have hdpos : 0 < d := hpos d hd0
+    have hT8 := tb_sum_totient_sq_le_eight (A / d)
+    have h3 : ((A / d : ℕ) : ℝ) ≤ (A:ℝ) / (d:ℝ) := by
+      rw [show ((A / d : ℕ) : ℝ) = ((A / d : ℕ) : ℝ) / 1 from (div_one _).symm,
+        div_le_div_iff₀ (by norm_num : (0:ℝ) < 1) (Nat.cast_pos.mpr hdpos)]
+      have h2 := Nat.div_mul_le_self A d
+      rw [mul_one]
+      exact_mod_cast h2
+    have hlog : Real.log ((A / d : ℕ) : ℝ) ≤ Real.log ((A:ℝ) / (d:ℝ)) :=
+      Real.log_le_log (Nat.cast_pos.mpr hd1) h3
+    have hwt : 0 ≤ lowWt d := by unfold lowWt; positivity
+    calc lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+        ≤ lowWt d * (8 * (1 + Real.log ((A / d : ℕ) : ℝ))) :=
+          mul_le_mul_of_nonneg_left hT8 hwt
+      _ ≤ lowWt d * (8 * (1 + Real.log ((A:ℝ) / (d:ℝ)))) := by
+          refine mul_le_mul_of_nonneg_left ?_ hwt
+          have h8 : 8 * (1 + Real.log ((A / d : ℕ) : ℝ))
+              ≤ 8 * (1 + Real.log ((A:ℝ) / (d:ℝ))) := by linarith
+          exact h8
+  have hkey : ∑ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+      lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+      ≤ 8 * lowWindowSum n A := by
+    calc ∑ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+        lowWt d * (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2)
+        ≤ ∑ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+            lowWt d * (8 * (1 + Real.log ((A:ℝ) / (d:ℝ)))) := Finset.sum_le_sum hT
+      _ = 8 * ∑ d ∈ n.divisors.filter (fun d : ℕ => (d:ℝ) ≤ (A:ℝ)),
+            lowWt d * (1 + Real.log ((A:ℝ) / (d:ℝ))) := by
+          have h8 : ∀ d : ℕ, lowWt d * (8 * (1 + Real.log ((A:ℝ) / (d:ℝ))))
+              = 8 * (lowWt d * (1 + Real.log ((A:ℝ) / (d:ℝ)))) := fun d => by ring
+          simp only [h8]
+          rw [← Finset.mul_sum]
+      _ = 8 * lowWindowSum n A := rfl
+  rw [← hsplit]
+  exact hkey
+
+/-- 模型和的显式常数上界：`≤ 2000·n/Qf(n)`（对 `A ≤ Q1f`）。 -/
+theorem modelAbs_le_const (n A : ℕ) (hn63 : 2^63 ≤ n) (hA : A ≤ Q1f n) :
+    ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+      ≤ (2000:ℝ) * (n:ℝ) / (Qf n:ℝ) := by
+  have hn1 : 1 ≤ n := le_trans (by norm_num : (1:ℕ) ≤ 2^63) hn63
+  have hn0r : (0:ℝ) < (n:ℝ) := by
+    exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn63
+  have hQ0 : (0:ℝ) < (Qf n:ℝ) := by exact_mod_cast Qf_pos n
+  have hlay := modelAbs_le_layered n A hn63
+  have hdiv := divisorsT_le_lowWindowSum n A
+  have hlp := lowWindowSum_le_quarter_pow n (by omega : n ≠ 0) (A:ℝ) (Nat.cast_nonneg A)
+  have hg := goldG_bound n hn1
+  have hgold : ∑ k ∈ n.divisors, ((k:ℝ)^(3/4:ℝ) / ((Nat.totient k : ℕ) : ℝ)) = goldG n := rfl
+  -- ln 2 > 1/2
+  have hln2 : (1/2:ℝ) < Real.log 2 := by
+    have he3 : (Real.exp 1 : ℝ) < 4 := lt_trans Real.exp_one_lt_three (by norm_num)
+    have hs : (Real.exp (1/2:ℝ))^2 = Real.exp 1 := by
+      rw [pow_two, ← Real.exp_add]; congr 1; ring
+    have hpos : 0 ≤ Real.exp (1/2:ℝ) := Real.exp_nonneg _
+    have hlt : Real.exp (1/2:ℝ) < 2 := by
+      by_contra hcon
+      push_neg at hcon
+      have hge : (2:ℝ) * 2 ≤ (Real.exp (1/2:ℝ)) * (Real.exp (1/2:ℝ)) :=
+        mul_le_mul hcon hcon (by norm_num) hpos
+      rw [← pow_two, ← pow_two] at hge
+      rw [hs] at hge
+      norm_num at hge
+      linarith
+    have h2e : Real.exp (Real.log 2) = (2:ℝ) := Real.exp_log (by norm_num)
+    have hlt2 : Real.exp (1/2:ℝ) < Real.exp (Real.log 2) := by rw [h2e]; exact hlt
+    exact Real.exp_lt_exp.mp hlt2
+  -- A^{1/4} ≤ n^{1/12}
+  have hA1f : (A:ℝ)^(1/4:ℝ) ≤ (n:ℝ)^(1/12:ℝ) := by
+    have hQ1 : ((Q1f n : ℕ) : ℝ) ≤ (n:ℝ)^(1/3:ℝ) := Nat.floor_le (by positivity)
+    have hAf : (A:ℝ) ≤ (n:ℝ)^(1/3:ℝ) := le_trans (by exact_mod_cast hA) hQ1
+    have h := Real.rpow_le_rpow (by positivity) hAf (by norm_num : (0:ℝ) ≤ 1/4)
+    rwa [← Real.rpow_mul hn0r.le, show (1/3:ℝ) * (1/4:ℝ) = 1/12 from by norm_num] at h
+  -- lowWindowSum ≤ (2039/5)·n^{1/6}
+  have hls : lowWindowSum n A ≤ (2039:ℝ)/5 * (n:ℝ)^(1/6:ℝ) := by
+    rw [hgold] at hlp
+    have he34 : (4:ℝ) / Real.exp (3/4:ℝ) ≤ 2 := by
+      have h2 : (2:ℝ) < Real.exp (3/4:ℝ) := by
+        have h1 : Real.log 2 < (3/4:ℝ) := lt_trans Real.log_two_lt_d9 (by norm_num)
+        have hexp := Real.exp_lt_exp.mpr h1
+        rwa [Real.exp_log (by norm_num)] at hexp
+      rw [show (2:ℝ) = 2/1 from (div_one 2).symm,
+        div_le_div_iff₀ (Real.exp_pos _) (by norm_num : (0:ℝ) < 1)]
+      linarith
+    have hfac : (4:ℝ)/Real.exp (3/4:ℝ) * (A:ℝ)^(1/4:ℝ) ≤ 2 * (n:ℝ)^(1/12:ℝ) := by
+      calc (4:ℝ)/Real.exp (3/4:ℝ) * (A:ℝ)^(1/4:ℝ)
+          ≤ (4:ℝ)/Real.exp (3/4:ℝ) * (n:ℝ)^(1/12:ℝ) :=
+            mul_le_mul_of_nonneg_left hA1f (by positivity)
+        _ ≤ 2 * (n:ℝ)^(1/12:ℝ) := mul_le_mul_of_nonneg_right he34 (by positivity)
+    calc lowWindowSum n A ≤ (4:ℝ)/Real.exp (3/4:ℝ) * (A:ℝ)^(1/4:ℝ) * goldG n := hlp
+      _ ≤ 2 * (n:ℝ)^(1/12:ℝ) * goldG n :=
+          mul_le_mul_of_nonneg_right hfac (le_of_lt (goldG_pos n hn1))
+      _ ≤ 2 * (n:ℝ)^(1/12:ℝ) * ((2039:ℝ)/10 * (n:ℝ)^(1/12:ℝ)) :=
+          mul_le_mul_of_nonneg_left hg (by positivity)
+      _ = (2039:ℝ)/5 * (n:ℝ)^(1/6:ℝ) := by
+          have hrw : (n:ℝ)^(1/12:ℝ) * (n:ℝ)^(1/12:ℝ) = (n:ℝ)^(1/6:ℝ) := by
+            rw [← Real.rpow_add hn0r]; congr 1; norm_num
+          calc 2 * (n:ℝ)^(1/12:ℝ) * ((2039:ℝ)/10 * (n:ℝ)^(1/12:ℝ))
+              = (2039:ℝ)/5 * ((n:ℝ)^(1/12:ℝ) * (n:ℝ)^(1/12:ℝ)) := by ring
+            _ = (2039:ℝ)/5 * (n:ℝ)^(1/6:ℝ) := by rw [hrw]
+  calc ∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q
+      ≤ ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * ∑ d ∈ n.divisors, lowWt d *
+          (∑ m ∈ Finset.Icc 1 (A / d), (m:ℝ) / ((Nat.totient m : ℕ) : ℝ)^2) := hlay
+    _ ≤ ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * (8 * lowWindowSum n A) :=
+        mul_le_mul_of_nonneg_left hdiv (by positivity)
+    _ ≤ ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * (8 * ((2039:ℝ)/5 * (n:ℝ)^(1/6:ℝ))) :=
+        mul_le_mul_of_nonneg_left
+          (mul_le_mul_of_nonneg_left hls (by norm_num)) (by positivity)
+    _ ≤ (2000:ℝ) * (n:ℝ) / (Qf n:ℝ) := by
+        have hQne : (Qf n:ℝ) ≠ 0 := hQ0.ne'
+        have hrpow : (n:ℝ)^(5/6:ℝ) * (n:ℝ)^(1/6:ℝ) = (n:ℝ) := by
+          rw [← Real.rpow_add hn0r, show (5/6:ℝ) + (1/6:ℝ) = 1 from by norm_num,
+            Real.rpow_one]
+        have hmid : ((n:ℝ)^(5/6:ℝ) / ((2:ℝ) * (Qf n:ℝ))) * (8 * ((2039:ℝ)/5 * (n:ℝ)^(1/6:ℝ)))
+            = ((16312:ℝ)/10) * ((n:ℝ)^(5/6:ℝ) * (n:ℝ)^(1/6:ℝ)) / (Qf n:ℝ) := by
+          field_simp
+          ring
+        rw [hmid, hrpow]
+        refine div_le_div_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (by norm_num : (16312:ℝ)/10 ≤ 2000) hn0r.le) hQ0.le
+
+end ModelLayering
+
+/-! ## 对角项上界 -/
+
+section DiagBound
+
+/-- 除法交叉相乘便捷形式。 -/
+theorem div_le_iff_of_pos {a b c : ℝ} (hb : 0 < b) : a / b ≤ c ↔ a ≤ c * b := by
+  have h : a / b ≤ c / 1 ↔ a * 1 ≤ c * b := div_le_div_iff₀ hb (by norm_num)
+  rw [div_one, mul_one] at h
+  exact h
+
+theorem le_div_iff_of_pos {a b c : ℝ} (hb : 0 < b) : a ≤ c / b ↔ a * b ≤ c := by
+  have h : a / 1 ≤ c / b ↔ a * b ≤ c * 1 := div_le_div_iff₀ (by norm_num) hb
+  rw [div_one, mul_one] at h
+  exact h
+
+/-- `ln 2 > 1/2`（由 `e < 3 < 4`）。 -/
+lemma log_two_gt_half : (1/2:ℝ) < Real.log 2 := by
+  have he3 : (Real.exp 1 : ℝ) < 4 := lt_trans Real.exp_one_lt_three (by norm_num)
+  have hs : (Real.exp (1/2:ℝ))^2 = Real.exp 1 := by
+    rw [pow_two, ← Real.exp_add]; congr 1; ring
+  have hpos : 0 ≤ Real.exp (1/2:ℝ) := Real.exp_nonneg _
+  have hlt : Real.exp (1/2:ℝ) < 2 := by
+    by_contra hcon
+    push_neg at hcon
+    have hge : (2:ℝ) * 2 ≤ (Real.exp (1/2:ℝ)) * (Real.exp (1/2:ℝ)) :=
+      mul_le_mul hcon hcon (by norm_num) hpos
+    rw [← pow_two, ← pow_two] at hge
+    rw [hs] at hge
+    norm_num at hge
+    linarith
+  have h2e : Real.exp (Real.log 2) = (2:ℝ) := Real.exp_log (by norm_num)
+  have hlt2 : Real.exp (1/2:ℝ) < Real.exp (Real.log 2) := by rw [h2e]; exact hlt
+  exact Real.exp_lt_exp.mp hlt2
+
+lemma GW_le_log_of_le (n : ℕ) (hn : 2 ≤ n) {k : ℕ} (hk : k ≤ n) : GW k ≤ Real.log (n:ℝ) := by
+  have hn1 : (1:ℝ) < (n:ℝ) := by
+    exact_mod_cast (lt_of_lt_of_le (by norm_num : (1:ℕ) < 2) hn)
+  unfold GW
+  split
+  · rename_i hp
+    exact Real.log_le_log (by exact_mod_cast hp.pos) (by exact_mod_cast hk)
+  · exact le_of_lt (Real.log_pos hn1)
+
+lemma goldbachConv_self_le (n : ℕ) (hn : 2 ≤ n) :
+    goldbachConv n n ≤ ((n:ℝ) + 1) * (Real.log (n:ℝ))^2 := by
+  have hnlog : 0 ≤ Real.log (n:ℝ) :=
+    Real.log_nonneg (by exact_mod_cast (le_trans (by norm_num : (1:ℕ) ≤ 2) hn))
+  unfold goldbachConv
+  have hbound : ∀ i ∈ (Finset.range (n+1)).filter (fun i => i ≤ n ∧ n - i ≤ n),
+      GW i * GW (n - i) ≤ (Real.log (n:ℝ))^2 := by
+    intro i hi
+    have hi1 : i ≤ n := (Finset.mem_filter.mp hi).2.1
+    have hi2 : n - i ≤ n := (Finset.mem_filter.mp hi).2.2
+    have h1 := GW_le_log_of_le n hn hi1
+    have h2 := GW_le_log_of_le n hn hi2
+    calc GW i * GW (n-i) ≤ Real.log (n:ℝ) * Real.log (n:ℝ) :=
+          mul_le_mul h1 h2 (GW_nonneg (n-i)) hnlog
+      _ = (Real.log (n:ℝ))^2 := (pow_two (Real.log (n:ℝ))).symm
+  have hcard : ((Finset.range (n+1)).filter (fun i => i ≤ n ∧ n - i ≤ n)).card ≤ n + 1 :=
+    le_trans (Finset.card_le_card (Finset.filter_subset _ _)) (Finset.card_range _).le
+  calc ∑ i ∈ (Finset.range (n+1)).filter (fun i => i ≤ n ∧ n - i ≤ n), GW i * GW (n - i)
+      ≤ ∑ i ∈ (Finset.range (n+1)).filter (fun i => i ≤ n ∧ n - i ≤ n), (Real.log (n:ℝ))^2 :=
+        Finset.sum_le_sum hbound
+    _ = ((Finset.range (n+1)).filter (fun i => i ≤ n ∧ n - i ≤ n)).card • ((Real.log (n:ℝ))^2) := by
+        rw [Finset.sum_const]
+    _ ≤ ((n+1:ℕ):ℝ) * ((Real.log (n:ℝ))^2) := by
+        rw [nsmul_eq_mul]
+        refine mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
+        exact_mod_cast hcard
+    _ ≤ ((n:ℝ) + 1) * ((Real.log (n:ℝ))^2) := by
+        rw [Nat.cast_add_one]
+
+/-- `(annInt 0 B).re` 恰为 `B ∩ (0,1]` 的测度。 -/
+theorem annInt_zero_re_eq (B : Set ℝ) (hB : MeasurableSet B) :
+    (annInt 0 B).re = (MeasureTheory.volume (B ∩ Set.Ioc (0:ℝ) 1)).toReal := by
+  have hcongr : Set.EqOn (fun t => B.indicator (fun t' => GE ((0:ℝ)*t')) t)
+      (fun t => ((B.indicator (fun _ => (1:ℝ)) t : ℝ) : ℂ)) (Set.uIcc (0:ℝ) 1) := by
+    intro t _
+    by_cases ht : t ∈ B
+    · simp [ht, GE_zero, zero_mul]
+    · simp [ht]
+  have h0 : annInt 0 B
+      = intervalIntegral (fun t => B.indicator (fun t' => GE ((0:ℝ)*t')) t) (0:ℝ) 1
+        MeasureTheory.volume := rfl
+  rw [h0, intervalIntegral.integral_congr
+      (f := fun t => B.indicator (fun t' => GE ((0:ℝ)*t')) t)
+      (g := fun t => ((B.indicator (fun _ => (1:ℝ)) t : ℝ) : ℂ)) hcongr,
+    intervalIntegral.integral_of_le (by norm_num : (0:ℝ) ≤ 1),
+    integral_complex_ofReal, Complex.ofReal_re,
+    MeasureTheory.setIntegral_indicator hB, MeasureTheory.setIntegral_const (1:ℝ),
+    smul_eq_mul, mul_one, Set.inter_comm, MeasureTheory.measureReal_def]
+
+theorem annInt_zero_re_le (B : Set ℝ) (hB : MeasurableSet B) (C : ℝ) (hC : 0 ≤ C)
+    (hvol : MeasureTheory.volume B ≤ ENNReal.ofReal C) :
+    (annInt 0 B).re ≤ C := by
+  rw [annInt_zero_re_eq B hB]
+  have h2 : MeasureTheory.volume (B ∩ Set.Ioc (0:ℝ) 1) ≤ ENNReal.ofReal C :=
+    le_trans (MeasureTheory.measure_mono (Set.inter_subset_left : B ∩ _ ⊆ B)) hvol
+  have hfin := ne_top_of_le_ne_top ENNReal.ofReal_ne_top h2
+  have h3 := (ENNReal.toReal_le_toReal hfin ENNReal.ofReal_ne_top).2 h2
+  rwa [ENNReal.toReal_ofReal hC] at h3
+
+/-- `wideArcsRegion` 的测度 ≤ `Q1·4H/n`。 -/
+theorem volume_wideArcs_le (n : ℕ) (hn : 2^63 ≤ n) :
+    MeasureTheory.volume (wideArcsRegion n)
+      ≤ ENNReal.ofReal ((Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))) := by
+  have hn0 : (0:ℝ) < (n:ℝ) := by
+    exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  have hQ1pos : (1:ℕ) ≤ Q1f n := by
+    have h1 := Qf_pos n
+    have h2 := Qf_lt_Q1f n hn
+    omega
+  have hQ1rpos : (0:ℝ) < (Q1f n:ℝ) :=
+    lt_of_lt_of_le (by norm_num : (0:ℝ) < 1) (by exact_mod_cast hQ1pos)
+  have hQfrpos : (0:ℝ) < (Qf n:ℝ) := by exact_mod_cast Qf_pos n
+  have hHfpos : (0:ℝ) < (Hf n:ℝ) := by
+    have h1 : (Hf n:ℝ) = 256 * ((Q1f n:ℝ) * (Qf n:ℝ)) := by
+      unfold Hf; push_cast; ring
+    rw [h1]
+    exact mul_pos (by norm_num) (mul_pos hQ1rpos hQfrpos)
+  have hsub : wideArcsRegion n ⊆ ⋃ q ∈ Finset.Icc 1 (Q1f n),
+      ⋃ a ∈ Finset.Icc 0 q, Metric.closedBall ((a:ℝ)/(q:ℝ)) ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))) := by
+    intro t ht
+    simp only [wideArcsRegion, Set.mem_ofPred_eq] at ht
+    obtain ⟨q, a, hq1, hq2, ha, hcop, hle⟩ := ht
+    refine Set.mem_iUnion₂.mpr ⟨q, Finset.mem_Icc.mpr ⟨hq1, hq2⟩,
+      Set.mem_iUnion₂.mpr ⟨a, Finset.mem_Icc.mpr ⟨Nat.zero_le a, ha⟩, ?_⟩⟩
+    rw [Metric.mem_closedBall, Real.dist_eq]
+    exact hle
+  calc MeasureTheory.volume (wideArcsRegion n)
+      ≤ MeasureTheory.volume (⋃ q ∈ Finset.Icc 1 (Q1f n),
+          ⋃ a ∈ Finset.Icc 0 q, Metric.closedBall ((a:ℝ)/(q:ℝ)) ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) :=
+        MeasureTheory.measure_mono hsub
+    _ ≤ ∑ q ∈ Finset.Icc 1 (Q1f n),
+          MeasureTheory.volume (⋃ a ∈ Finset.Icc 0 q,
+            Metric.closedBall ((a:ℝ)/(q:ℝ)) ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) :=
+        MeasureTheory.measure_biUnion_finset_le _ _
+    _ ≤ ∑ q ∈ Finset.Icc 1 (Q1f n), ∑ a ∈ Finset.Icc 0 q,
+          MeasureTheory.volume (Metric.closedBall ((a:ℝ)/(q:ℝ)) ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) :=
+        Finset.sum_le_sum fun q _ => MeasureTheory.measure_biUnion_finset_le _ _
+    _ = ∑ q ∈ Finset.Icc 1 (Q1f n), ∑ a ∈ Finset.Icc 0 q,
+          ENNReal.ofReal (2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) := by
+          refine Finset.sum_congr rfl fun q _ => Finset.sum_congr rfl fun a _ => ?_
+          rw [Real.closedBall_eq_Icc, Real.volume_Icc]
+          congr 1
+          ring
+    _ = ENNReal.ofReal (∑ q ∈ Finset.Icc 1 (Q1f n), ∑ a ∈ Finset.Icc 0 q,
+            2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) := by
+          rw [ENNReal.ofReal_sum_of_nonneg fun q _ => Finset.sum_nonneg fun a _ =>
+              mul_nonneg (by norm_num : (0:ℝ) ≤ 2)
+                (div_nonneg hHfpos.le (mul_nonneg (Nat.cast_nonneg q) hn0.le))]
+          exact Finset.sum_congr rfl fun q _ =>
+            (ENNReal.ofReal_sum_of_nonneg fun a _ => mul_nonneg (by norm_num : (0:ℝ) ≤ 2)
+              (div_nonneg hHfpos.le (mul_nonneg (Nat.cast_nonneg q) hn0.le))).symm
+    _ ≤ ENNReal.ofReal ((Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))) := by
+          refine ENNReal.ofReal_le_ofReal ?_
+          have hstep : ∀ q ∈ Finset.Icc 1 (Q1f n),
+              (∑ a ∈ Finset.Icc 0 q, 2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))))
+                ≤ 4 * (Hf n:ℝ) / (n:ℝ) := by
+            intro q hq
+            have hq1 : (1:ℝ) ≤ (q:ℝ) := by exact_mod_cast (Finset.mem_Icc.mp hq).1
+            have hq0 : (0:ℝ) < (q:ℝ) := lt_of_lt_of_le (by norm_num) hq1
+            have hqn : (q:ℝ) ≠ 0 := hq0.ne'
+            have hnn : (n:ℝ) ≠ 0 := hn0.ne'
+            have hcard : (∑ a ∈ Finset.Icc 0 q, 2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))))
+                = ((q:ℝ) + 1) * (2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))) := by
+              rw [Finset.sum_const, nsmul_eq_mul, Nat.card_Icc, Nat.sub_zero,
+                Nat.cast_add_one]
+            have hle2 : ((q:ℝ) + 1) / (q:ℝ) ≤ 2 := by
+              rw [div_le_iff_of_pos hq0]
+              linarith
+            have hsplit2 : ((q:ℝ) + 1) * (2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))))
+                = (2 * (Hf n:ℝ)/(n:ℝ)) * (((q:ℝ)+1)/(q:ℝ)) := by
+              field_simp
+            rw [hcard, hsplit2]
+            calc (2 * (Hf n:ℝ)/(n:ℝ)) * (((q:ℝ)+1)/(q:ℝ))
+                ≤ (2 * (Hf n:ℝ)/(n:ℝ)) * 2 := mul_le_mul_of_nonneg_left hle2 (by positivity)
+              _ = 4 * (Hf n:ℝ)/(n:ℝ) := by ring
+          calc ∑ q ∈ Finset.Icc 1 (Q1f n), ∑ a ∈ Finset.Icc 0 q,
+                2 * ((Hf n:ℝ)/((q:ℝ)*(n:ℝ)))
+              ≤ ∑ q ∈ Finset.Icc 1 (Q1f n), (4 * (Hf n:ℝ) / (n:ℝ)) :=
+                Finset.sum_le_sum hstep
+            _ = (Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ)) := by
+                rw [Finset.sum_const, nsmul_eq_mul, Nat.card_Icc,
+                  Nat.add_sub_cancel_right]
+
+/-- 对角项上界：`G(n)·(annInt 0 B).re ≤ 1.1e10·n^{5/6}`。 -/
+theorem diag_annInt_le (n : ℕ) (hn : 2^63 ≤ n) :
+    goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+      ≤ (11000000000:ℝ) * (n:ℝ)^(5/6:ℝ) := by
+  have hn2 : 2 ≤ n := le_trans (by norm_num : (2:ℕ) ≤ 2^63) hn
+  have hn1 : 1 ≤ n := le_trans (by norm_num : (1:ℕ) ≤ 2^63) hn
+  have hn0r : (0:ℝ) < (n:ℝ) := by
+    exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  have hln0 : 0 ≤ Real.log (n:ℝ) := Real.log_nonneg (by exact_mod_cast hn1)
+  have hln2 := log_two_gt_half
+  have hln2pos : (0:ℝ) < Real.log 2 := lt_of_le_of_lt (by norm_num) hln2
+  -- Qf ≤ 16·ln²n
+  have hQf16 : (Qf n:ℝ) ≤ 16 * (Real.log (n:ℝ))^2 := by
+    have hk : (Nat.log 2 (n+2) : ℝ) ≤ Real.log ((n+2:ℕ):ℝ) / Real.log 2 := by
+      have hkey : (Nat.log 2 (n+2) : ℝ) * Real.log 2 ≤ Real.log ((n+2:ℕ):ℝ) := by
+        have hpow := Nat.pow_log_le_self 2 (by omega : (n+2) ≠ 0)
+        have hcast : ((2:ℕ)^(Nat.log 2 (n+2)) : ℝ) ≤ ((n+2:ℕ):ℝ) := by exact_mod_cast hpow
+        have hmono := Real.log_le_log (by positivity) hcast
+        rwa [Real.log_pow] at hmono
+      calc (Nat.log 2 (n+2) : ℝ)
+          = (Nat.log 2 (n+2) : ℝ) * Real.log 2 / Real.log 2 := by field_simp
+        _ ≤ Real.log ((n+2:ℕ):ℝ) / Real.log 2 :=
+            div_le_div_of_nonneg_right hkey hln2pos.le
+    have hn2le : Real.log ((n+2:ℕ):ℝ) ≤ 2 * Real.log (n:ℝ) := by
+      have hle : ((n+2:ℕ):ℝ) ≤ (n:ℝ)^2 := by
+        push_cast
+        have h2n : (2:ℝ) ≤ (n:ℝ) := by exact_mod_cast hn2
+        nlinarith
+      exact le_trans (Real.log_le_log (by positivity) hle)
+        (by rw [Real.log_pow]; push_cast; linarith)
+    have hprod : (Nat.log 2 (n+2) : ℝ) ≤ 4 * Real.log (n:ℝ) := by
+      calc (Nat.log 2 (n+2) : ℝ) ≤ Real.log ((n+2:ℕ):ℝ) / Real.log 2 := hk
+        _ ≤ (2 * Real.log (n:ℝ)) / Real.log 2 :=
+            div_le_div_of_nonneg_right hn2le hln2pos.le
+        _ ≤ 4 * Real.log (n:ℝ) := by
+            have hinv : (1:ℝ) / Real.log 2 ≤ 2 :=
+              (div_le_iff_of_pos hln2pos).mpr (by linarith [log_two_gt_half])
+            have hpos : 0 ≤ 2 * Real.log (n:ℝ) := mul_nonneg (by norm_num) hln0
+            have hsplit : (2 * Real.log (n:ℝ)) / Real.log 2
+                = (2 * Real.log (n:ℝ)) * (1 / Real.log 2) := by ring
+            rw [hsplit]
+            calc (2 * Real.log (n:ℝ)) * (1 / Real.log 2)
+                ≤ (2 * Real.log (n:ℝ)) * 2 := mul_le_mul_of_nonneg_left hinv hpos
+              _ = 4 * Real.log (n:ℝ) := by ring
+    have hsq : ((Nat.log 2 (n+2) : ℝ))^2 ≤ (4 * Real.log (n:ℝ))^2 :=
+      pow_le_pow_left₀ (by positivity) hprod 2
+    have hcast : ((Qf n : ℕ) : ℝ) = ((Nat.log 2 (n+2) : ℕ) : ℝ)^2 := by
+      unfold Qf; push_cast; ring
+    rw [hcast]
+    refine le_trans hsq ?_
+    rw [mul_pow]
+    norm_num
+  -- ln⁴n ≤ 331776·n^{1/6}
+  have hln4 : (Real.log (n:ℝ))^4 ≤ 331776 * (n:ℝ)^(1/6:ℝ) := by
+    have hge1 : (1:ℝ) ≤ (n:ℝ)^(1/24:ℝ) := by
+      have h := Real.rpow_le_rpow (by norm_num : (0:ℝ) ≤ 1)
+        (show (1:ℝ) ≤ (n:ℝ) from by exact_mod_cast hn1)
+        (by norm_num : (0:ℝ) ≤ 1/24)
+      rwa [Real.one_rpow] at h
+    have h24 : (Real.log (n:ℝ)) ≤ 24 * (n:ℝ)^(1/24:ℝ) := by
+      have h1 : Real.log ((n:ℝ)^(1/24:ℝ)) ≤ (n:ℝ)^(1/24:ℝ) - 1 :=
+        Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hn0r (1/24:ℝ))
+      rw [Real.log_rpow hn0r (1/24:ℝ)] at h1
+      have h2 : (1:ℝ)/24 * Real.log (n:ℝ) < (n:ℝ)^(1/24:ℝ) :=
+        lt_of_le_of_lt h1 (by linarith : (n:ℝ)^(1/24:ℝ) - 1 < (n:ℝ)^(1/24:ℝ))
+      linarith
+    have h4 : (Real.log (n:ℝ))^4 ≤ (24 * (n:ℝ)^(1/24:ℝ))^4 :=
+      pow_le_pow_left₀ hln0 h24 4
+    have h6 : ((n:ℝ)^(1/24:ℝ))^4 = (n:ℝ)^(1/6:ℝ) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul hn0r.le]
+      norm_num
+    rw [mul_pow, show (24:ℝ)^4 = 331776 from by norm_num, h6] at h4
+    exact h4
+  -- B 的测度控制
+  have hBsub : remainderRegion n \ innerRegion n ⊆ wideArcsRegion n := by
+    unfold remainderRegion
+    exact Set.diff_subset.trans (Set.diff_subset.trans Set.diff_subset)
+  have hBmeas : MeasurableSet (remainderRegion n \ innerRegion n) :=
+    (measurableSet_remainderRegion n).diff (measurableSet_innerRegion n)
+  have hvol : MeasureTheory.volume (remainderRegion n \ innerRegion n)
+      ≤ ENNReal.ofReal ((Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))) :=
+    le_trans (MeasureTheory.measure_mono hBsub) (volume_wideArcs_le n hn)
+  have hre : (annInt 0 (remainderRegion n \ innerRegion n)).re
+      ≤ (Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ)) :=
+    annInt_zero_re_le _ hBmeas _ (by positivity) hvol
+  have hdiagpos : 0 ≤ (annInt 0 (remainderRegion n \ innerRegion n)).re := by
+    rw [annInt_zero_re_eq (remainderRegion n \ innerRegion n) hBmeas]
+    exact ENNReal.toReal_nonneg
+  -- μ ≤ 16384·ln²n/n^{1/3}
+  have hmu : (Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))
+      ≤ (16384:ℝ) * (Real.log (n:ℝ))^2 / (n:ℝ)^(1/3:ℝ) := by
+    have hQ1 : ((Q1f n : ℕ) : ℝ) ≤ (n:ℝ)^(1/3:ℝ) := Nat.floor_le (by positivity)
+    have hHf : (Hf n:ℝ) = 256 * ((Q1f n:ℝ) * (Qf n:ℝ)) := by
+      unfold Hf; push_cast; ring
+    have hQ1sq : ((Q1f n:ℝ))^2 ≤ (n:ℝ)^(2/3:ℝ) := by
+      have h := pow_le_pow_left₀ (by positivity) hQ1 2
+      rw [← Real.rpow_natCast, ← Real.rpow_natCast, ← Real.rpow_mul hn0r.le] at h
+      norm_num at h
+      rw [← Real.rpow_natCast]
+      norm_num
+      exact h
+    have hprod : (Q1f n:ℝ)^2 * (Qf n:ℝ) ≤ (n:ℝ)^(2/3:ℝ) * (16 * (Real.log (n:ℝ))^2) :=
+      mul_le_mul hQ1sq hQf16 (by positivity) (by positivity)
+    have hdiv : (n:ℝ)^(2/3:ℝ) / (n:ℝ) = 1 / (n:ℝ)^(1/3:ℝ) := by
+      have hstep : (n:ℝ)^(2/3:ℝ) / (n:ℝ) = (n:ℝ)^(2/3:ℝ) / (n:ℝ)^(1:ℝ) := by
+        rw [Real.rpow_one]
+      rw [hstep, ← Real.rpow_sub hn0r, show (2/3:ℝ) - 1 = -(1/3:ℝ) from by norm_num,
+        Real.rpow_neg hn0r.le, inv_eq_one_div]
+    have hexpand : (Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))
+        = 1024 * ((Q1f n:ℝ)^2 * (Qf n:ℝ)) / (n:ℝ) := by
+      rw [hHf]; field_simp; ring
+    rw [hexpand]
+    calc 1024 * ((Q1f n:ℝ)^2 * (Qf n:ℝ)) / (n:ℝ)
+        ≤ 1024 * ((n:ℝ)^(2/3:ℝ) * (16 * (Real.log (n:ℝ))^2)) / (n:ℝ) :=
+          (div_le_div_iff₀ hn0r hn0r).mpr
+            (mul_le_mul_of_nonneg_right
+              (mul_le_mul_of_nonneg_left hprod (by norm_num)) hn0r.le)
+      _ = 16384 * (Real.log (n:ℝ))^2 * ((n:ℝ)^(2/3:ℝ) / (n:ℝ)) := by ring
+      _ = 16384 * (Real.log (n:ℝ))^2 / (n:ℝ)^(1/3:ℝ) := by rw [hdiv]; ring
+  -- 最终组合
+  have hG := goldbachConv_self_le n hn2
+  calc goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+      ≤ ((n:ℝ) + 1) * (Real.log (n:ℝ))^2 * ((Q1f n:ℝ) * (4 * (Hf n:ℝ) / (n:ℝ))) :=
+        mul_le_mul hG hre hdiagpos (by positivity)
+    _ ≤ (2 * (n:ℝ)) * (Real.log (n:ℝ))^2 *
+          ((16384:ℝ) * (Real.log (n:ℝ))^2 / (n:ℝ)^(1/3:ℝ)) := by
+          refine mul_le_mul ?_ hmu (by positivity) (by positivity)
+          have h1r : (1:ℝ) ≤ (n:ℝ) := by exact_mod_cast hn1
+          have hle : (n:ℝ) + 1 ≤ 2 * (n:ℝ) := by linarith
+          exact mul_le_mul_of_nonneg_right hle (by positivity)
+    _ = (32768:ℝ) * ((Real.log (n:ℝ))^4) * ((n:ℝ) / (n:ℝ)^(1/3:ℝ)) := by ring
+    _ ≤ (32768:ℝ) * (331776 * (n:ℝ)^(1/6:ℝ)) * ((n:ℝ) / (n:ℝ)^(1/3:ℝ)) := by
+          refine mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left hln4 (by positivity))
+            (by positivity)
+    _ ≤ (11000000000:ℝ) * (n:ℝ)^(5/6:ℝ) := by
+          have hsplit : (n:ℝ) / (n:ℝ)^(1/3:ℝ) = (n:ℝ)^(2/3:ℝ) := by
+            rw [div_eq_iff (Real.rpow_pos_of_pos hn0r _).ne', ← Real.rpow_add hn0r,
+              show (2/3:ℝ) + (1/3:ℝ) = 1 from by norm_num, Real.rpow_one]
+          have hpow : (n:ℝ)^(1/6:ℝ) * ((n:ℝ) / (n:ℝ)^(1/3:ℝ)) = (n:ℝ)^(5/6:ℝ) := by
+            rw [hsplit, ← Real.rpow_add hn0r]
+            congr 1
+            norm_num
+          have hval : (32768:ℝ) * 331776 ≤ 11000000000 := by norm_num
+          calc (32768:ℝ) * (331776 * (n:ℝ)^(1/6:ℝ)) * ((n:ℝ) / (n:ℝ)^(1/3:ℝ))
+              = (32768 * 331776) * ((n:ℝ)^(1/6:ℝ) * ((n:ℝ) / (n:ℝ)^(1/3:ℝ))) := by ring
+            _ ≤ (11000000000:ℝ) * (n:ℝ)^(5/6:ℝ) := by
+                rw [hpow]
+                exact mul_le_mul hval (le_refl _) (Real.rpow_nonneg hn0r.le (5/6:ℝ))
+                  (by positivity)
+
+end DiagBound
+
+/-! ## hlow 渐近装配：wideAnnulusModelFloor 对大 n 无条件成立 -/
+
+section Asymptotic
+
+/-- **渐近模型 floor**：对每个 `e > 0`，存在 `N` 使得所有 `n ≥ N` 满足
+`WideAnnulusModelFloor n e`。对角项 `G(n)·μ(B) = O(n^{5/6})` 渐近消失，
+而模型和 `|Σ| ≤ 2000n/Qf(n)` 亦然，故 `hlow` 对所有截断 `A` 成立。 -/
+theorem wideAnnulusModelFloor_asymptotic (e : ℝ) (he : 0 < e) :
+    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → WideAnnulusModelFloor n e := by
+  classical
+  have hne : (e:ℝ) ≠ 0 := he.ne'
+  have hln2pos : (0:ℝ) < Real.log 2 := lt_of_le_of_lt (by norm_num) log_two_gt_half
+  have hln2ne : Real.log 2 ≠ 0 := hln2pos.ne'
+  have hinv : (0:ℝ) < 1/e := div_pos (by norm_num) he
+  set K : ℕ := 1200 + 40 * Nat.ceil (1/e) with hKdef
+  have hKcast : (K:ℝ) = 1200 + 40 * ((Nat.ceil (1/e) : ℕ) : ℝ) := by
+    rw [hKdef]; push_cast; ring
+  have hKceil : (1:ℝ)/e ≤ ((Nat.ceil (1/e) : ℕ) : ℝ) := Nat.le_ceil _
+  have hK63 : 63 ≤ K := by
+    have h1 : (1200:ℕ) ≤ K := by rw [hKdef]; omega
+    omega
+  refine ⟨2^K, fun n hnN => ?_⟩
+  have hn63 : 2^63 ≤ n := le_trans (Nat.pow_le_pow_right (by norm_num : (0:ℕ) < 2) hK63) hnN
+  have hn0r : (0:ℝ) < (n:ℝ) := by
+    exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn63
+  have hQ : Qf n < Q1f n := Qf_lt_Q1f n hn63
+  -- (a) K² ≥ 28000/e，从而 Qf n ≥ 28000/e
+  have hKa : (28000:ℝ) / e ≤ (K:ℝ)^2 := by
+    rw [div_le_iff_of_pos he]
+    by_cases he20 : e ≤ 1/20
+    · have h1 : (40:ℝ) * (1/e) ≤ 40 * ((Nat.ceil (1/e) : ℕ) : ℝ) :=
+        mul_le_mul_of_nonneg_left hKceil (by norm_num : (0:ℝ) ≤ 40)
+      have hK1 : (40:ℝ)/e ≤ (K:ℝ) := by
+        rw [show (40:ℝ)/e = 40 * (1/e) from by ring]
+        linarith [h1, hKcast]
+      have h2 : ((40:ℝ)/e)^2 * e ≤ (K:ℝ)^2 * e :=
+        mul_le_mul_of_nonneg_right
+          (pow_le_pow_left₀ (div_nonneg (by norm_num) he.le) hK1 2) he.le
+      have h5 : ((40:ℝ)/e)^2 * e = 1600/e := by field_simp; norm_num
+      have h6' : (28000:ℝ) ≤ 1600/e := by
+        refine (le_div_iff_of_pos he).mpr ?_
+        calc 28000 * e ≤ 28000 * (1/20) := mul_le_mul_of_nonneg_left he20 (by norm_num)
+          _ ≤ 1600 := by norm_num
+      rw [h5] at h2
+      linarith [h2, h6']
+    · have hceil1 : 1 ≤ Nat.ceil (1/e) := (Nat.one_le_ceil_iff).mpr (div_pos (by norm_num) he)
+      have hceil1r : (1:ℝ) ≤ ((Nat.ceil (1/e) : ℕ) : ℝ) := by exact_mod_cast hceil1
+      have hK1 : (1240:ℝ) ≤ (K:ℝ) := by linarith [hKcast, hceil1r]
+      have h5 : (1:ℝ)/20 ≤ e := by linarith [he20]
+      have h2 : (1240:ℝ)^2 * ((1:ℝ)/20) ≤ (K:ℝ)^2 * e :=
+        mul_le_mul (pow_le_pow_left₀ (by positivity) hK1 2) h5
+          (by positivity) (by positivity)
+      have h6 : (28000:ℝ) ≤ (1240:ℝ)^2 * ((1:ℝ)/20) := by norm_num
+      linarith [h2, h6]
+  have hQfge : (28000:ℝ) / e ≤ (Qf n:ℝ) := by
+    have hlogK : K ≤ Nat.log 2 (n+2) :=
+      Nat.le_log_of_pow_le (by norm_num : 1 < 2)
+        (le_trans hnN (Nat.le_add_right n 2))
+    have hcast : ((Qf n : ℕ) : ℝ) = ((Nat.log 2 (n+2) : ℕ) : ℝ)^2 := by
+      unfold Qf; push_cast; ring
+    have hKle : ((K:ℝ))^2 ≤ ((Nat.log 2 (n+2) : ℕ) : ℝ)^2 := by
+      have h1 : (K:ℝ) ≤ ((Nat.log 2 (n+2) : ℕ) : ℝ) := by exact_mod_cast hlogK
+      exact pow_le_pow_left₀ (by positivity) h1 2
+    rw [hcast]
+    exact le_trans hKa hKle
+  have he14a : (2000:ℝ) * (n:ℝ) / (Qf n:ℝ) ≤ (e:ℝ)/14 * (n:ℝ) := by
+    have hQ0 : (0:ℝ) < (Qf n:ℝ) := by exact_mod_cast Qf_pos n
+    have h14 : (0:ℝ) < 14 := by norm_num
+    have hEQf : 28000 ≤ e * (Qf n:ℝ) := by
+      have h1 := hQfge
+      rw [div_le_iff_of_pos he] at h1
+      rw [mul_comm]
+      exact h1
+    have hmult : 28000 * (n:ℝ) ≤ (e * (Qf n:ℝ)) * (n:ℝ) :=
+      mul_le_mul_of_nonneg_right hEQf hn0r.le
+    have hrew : (e * (Qf n:ℝ)) * (n:ℝ) = (e * (n:ℝ)) * (Qf n:ℝ) := by ring
+    rw [hrew] at hmult
+    have hgoal2 : (2000:ℝ) * (n:ℝ) * 14 = 28000 * (n:ℝ) := by ring
+    rw [show (e:ℝ)/14*(n:ℝ) = (e*(n:ℝ))/14 from by ring]
+    rw [div_le_div_iff₀ hQ0 h14, hgoal2]
+    exact hmult
+  -- (b) n^{1/6} ≥ 1.54e11/e
+  have hKb : (38:ℝ) + Real.log (1/e) / Real.log 2 ≤ (K:ℝ)/6 := by
+    by_cases he1 : e ≤ 1
+    · have hlogle : Real.log (1/e) ≤ (1:ℝ)/e - 1 := Real.log_le_sub_one_of_pos hinv
+      have hbound : Real.log (1/e) / Real.log 2 ≤ 2/e := by
+        rw [div_le_div_iff₀ hln2pos he]
+        have h1 : Real.log (1/e) * e ≤ 1 := by
+          have h2 : Real.log (1/e) * e ≤ ((1/e:ℝ) - 1) * e :=
+            mul_le_mul_of_nonneg_right hlogle he.le
+          have h3 : ((1/e:ℝ) - 1) * e < 1 := by
+            have h4 : (1/e:ℝ) * e = 1 := by field_simp [he.ne']
+            have h5 : ((1/e:ℝ) - 1) * e < (1/e:ℝ) * e :=
+              mul_lt_mul_of_pos_right (by linarith : (1/e:ℝ) - 1 < 1/e) he
+            rwa [h4] at h5
+          linarith
+        have h3 : (1:ℝ) ≤ 2 * Real.log 2 := by linarith [log_two_gt_half]
+        linarith
+      calc (38:ℝ) + Real.log (1/e) / Real.log 2
+          ≤ 38 + 2/e := by linarith [hbound]
+        _ ≤ (K:ℝ)/6 := by
+            have hK6 : (K:ℝ)/6 = 200 + (40 * ((Nat.ceil (1/e) : ℕ) : ℝ))/6 := by
+              rw [hKcast, add_div]
+              have h1200 : (1200:ℝ)/6 = 200 := by norm_num
+              rw [h1200]
+            have h2 : (2:ℝ)/e ≤ (40 * ((Nat.ceil (1/e) : ℕ) : ℝ))/6 := by
+              have ha : (2:ℝ)/e ≤ 40/(6*e) := by
+                rw [div_le_div_iff₀ he (by positivity : (0:ℝ) < 6*e)]
+                linarith
+              have hb : 40/(6*e) ≤ (40 * ((Nat.ceil (1/e) : ℕ) : ℝ))/6 := by
+                have hd : 40/(6*e) = (40/6) * (1/e) := by ring
+                have he2 : (40/6) * (1/e) ≤ (40/6) * ((Nat.ceil (1/e) : ℕ) : ℝ) :=
+                  mul_le_mul_of_nonneg_left hKceil (by positivity)
+                have hf : (40/6) * ((Nat.ceil (1/e) : ℕ) : ℝ)
+                    = (40 * ((Nat.ceil (1/e) : ℕ) : ℝ))/6 := by ring
+                rw [← hd, hf] at he2
+                exact he2
+              linarith [ha, hb]
+            have h5 : (200:ℝ) ≤ 200 + (40 * ((Nat.ceil (1/e) : ℕ) : ℝ))/6 := by linarith
+            linarith [h2, h5]
+    · have hlogneg : Real.log (1/e) < 0 := by
+        rw [Real.log_neg_iff hinv, div_lt_one he]
+        linarith
+      have hK6 : (200:ℝ) ≤ (K:ℝ)/6 := by
+        have h1 : (1200:ℝ) ≤ (K:ℝ) := by linarith [hKcast]
+        have h2 := div_le_div_of_nonneg_right h1 (by norm_num : (0:ℝ) ≤ 6)
+        rwa [show (1200:ℝ)/6 = 200 from by norm_num] at h2
+      have hdivneg : Real.log (1/e) / Real.log 2 ≤ 0 :=
+        (div_neg_of_neg_of_pos hlogneg hln2pos).le
+      calc (38:ℝ) + Real.log (1/e) / Real.log 2 ≤ (38:ℝ) := by linarith [hdivneg]
+        _ ≤ 200 := by norm_num
+        _ ≤ (K:ℝ)/6 := hK6
+  have h2t : (2:ℝ)^((Real.log (1/e))/(Real.log 2)) = 1/e := by
+    have hpos2 : (0:ℝ) < (2:ℝ)^((Real.log (1/e))/(Real.log 2)) :=
+      Real.rpow_pos_of_pos (by norm_num : (0:ℝ) < 2) _
+    calc (2:ℝ)^((Real.log (1/e))/(Real.log 2))
+        = Real.exp (Real.log ((2:ℝ)^((Real.log (1/e))/(Real.log 2)))) :=
+          (Real.exp_log hpos2).symm
+      _ = Real.exp (Real.log (1/e)) := by
+            rw [Real.log_rpow (by norm_num : (0:ℝ) < 2)]
+            field_simp [hln2ne]
+      _ = 1/e := Real.exp_log hinv
+  have hnb : (154000000000:ℝ) / e ≤ (n:ℝ)^(1/6:ℝ) := by
+    have h1 : ((2:ℝ)^K : ℝ) ≤ (n:ℝ) := by exact_mod_cast hnN
+    have h2 : ((2:ℝ)^K : ℝ)^(1/6:ℝ) ≤ (n:ℝ)^(1/6:ℝ) :=
+      Real.rpow_le_rpow (by positivity) h1 (by norm_num)
+    have h3 : (2:ℝ)^((K:ℝ)/6) = ((2:ℝ)^K : ℝ)^(1/6:ℝ) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num : (0:ℝ) ≤ 2)]
+      congr 1
+      ring
+    have h38 : (154000000000:ℝ) ≤ (2:ℝ)^38 := by norm_num
+    have hstep1 : 154000000000 / e ≤ (2:ℝ)^38 * (1/e) := by
+      have h4 := div_le_div_of_nonneg_right h38 he.le
+      rwa [show (2:ℝ)^38 / e = (2:ℝ)^38 * (1/e) from by field_simp [he.ne']] at h4
+    have hstep2 : (2:ℝ)^38 * (1/e) ≤ (2:ℝ)^((K:ℝ)/6) := by
+      have h38r : (2:ℝ)^38 = (2:ℝ)^(38:ℝ) := (Real.rpow_natCast 2 38).symm
+      rw [h38r, ← h2t, ← Real.rpow_add (by norm_num : (0:ℝ) < 2)]
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hKb
+    have hstep3 : (2:ℝ)^((K:ℝ)/6) ≤ (n:ℝ)^(1/6:ℝ) := by rw [h3]; exact h2
+    exact le_trans (le_trans hstep1 hstep2) hstep3
+  have he14b : (11000000000:ℝ) * (n:ℝ)^(5/6:ℝ) ≤ (e:ℝ)/14 * (n:ℝ) := by
+    have h2 : e * (n:ℝ)^(1/6:ℝ) ≥ 154000000000 := by
+      calc e * (n:ℝ)^(1/6:ℝ) ≥ e * (154000000000 / e) :=
+            mul_le_mul_of_nonneg_left hnb he.le
+        _ = 154000000000 := by field_simp [he.ne']
+    have hn5 : (0:ℝ) ≤ (n:ℝ)^(5/6:ℝ) := Real.rpow_nonneg hn0r.le _
+    have h4 : (n:ℝ)^(1/6:ℝ) * (n:ℝ)^(5/6:ℝ) = (n:ℝ) := by
+      rw [← Real.rpow_add hn0r, show (1/6:ℝ) + (5/6:ℝ) = 1 from by norm_num, Real.rpow_one]
+    have h3 : 154000000000 * (n:ℝ)^(5/6:ℝ) ≤ e * (n:ℝ) := by
+      have h5 : 154000000000 * (n:ℝ)^(5/6:ℝ)
+          ≤ (e * (n:ℝ)^(1/6:ℝ)) * (n:ℝ)^(5/6:ℝ) :=
+        mul_le_mul_of_nonneg_right h2 hn5
+      have h6 : (e * (n:ℝ)^(1/6:ℝ)) * (n:ℝ)^(5/6:ℝ) = e * (n:ℝ) := by
+        have h7 : (e * (n:ℝ)^(1/6:ℝ)) * (n:ℝ)^(5/6:ℝ)
+            = e * ((n:ℝ)^(1/6:ℝ) * (n:ℝ)^(5/6:ℝ)) := by ring
+        rw [h7, h4]
+      rw [h6] at h5
+      exact h5
+    have h14 : (0:ℝ) < 14 := by norm_num
+    rw [show (e:ℝ)/14*(n:ℝ) = (e*(n:ℝ))/14 from by ring]
+    rw [le_div_iff_of_pos h14]
+    have heq : (11000000000:ℝ) * (n:ℝ)^(5/6:ℝ) * 14 = 154000000000 * (n:ℝ)^(5/6:ℝ) := by
+      ring
+    rw [heq]
+    exact h3
+  -- hlow 对所有截断 A 成立
+  have hlow : ∀ A : ℕ, Qf n < A → A ≤ Q1f n →
+      goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/7) * n
+        ≤ ∑ q ∈ Finset.Ioc (Qf n) A, modelCoeff n q * annMassOuter n q := by
+    intro A hQA hA
+    have habs := modelAbs_le_const n A hn63 hA
+    have hneg : -(∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q)
+        ≤ ∑ q ∈ Finset.Ioc (Qf n) A, modelCoeff n q * annMassOuter n q := by
+      have h1 := Finset.abs_sum_le_sum_abs
+        (f := fun q => modelCoeff n q * annMassOuter n q) (Finset.Ioc (Qf n) A)
+      have h2 : ∀ q ∈ Finset.Ioc (Qf n) A,
+          |modelCoeff n q * annMassOuter n q| = |modelCoeff n q| * annMassOuter n q := by
+        intro q hq
+        have hq0 : (0:ℕ) < q := by
+          have hq1 := Qf_pos n
+          have hq2 := (Finset.mem_Ioc.mp hq).1
+          omega
+        rw [abs_mul, abs_of_nonneg (annMassOuter_nonneg n q hn63 hq0)]
+      rw [Finset.sum_congr rfl h2] at h1
+      exact le_trans (neg_le_neg h1) (neg_abs_le _)
+    have heq7 : (e:ℝ)/7*n = (e/14)*n + (e/14)*n := by ring
+    calc goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/7)*n
+        ≤ 11000000000 * (n:ℝ)^(5/6:ℝ) - (e/7)*n := by linarith [diag_annInt_le n hn63]
+      _ ≤ 11000000000 * (n:ℝ)^(5/6:ℝ)
+            - ((2000*(n:ℝ)/(Qf n:ℝ)) + 11000000000 * (n:ℝ)^(5/6:ℝ)) := by
+          rw [heq7]
+          linarith [he14a, he14b]
+      _ = -(2000*(n:ℝ)/(Qf n:ℝ)) := by ring
+      _ ≤ -(∑ q ∈ Finset.Ioc (Qf n) A, |modelCoeff n q| * annMassOuter n q) := by
+          linarith [habs]
+      _ ≤ ∑ q ∈ Finset.Ioc (Qf n) A, modelCoeff n q * annMassOuter n q := by
+          linarith [hneg]
+  exact wideAnnulusModelFloor_of_lowFloor n hn63 he hQ hlow
+
+end Asymptotic

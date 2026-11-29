@@ -275,3 +275,64 @@ f_p(a) 的显式检查用 G_∞(p)/p^{a/12} 截断：a 足够大时自动 ≤ M_
 4. 分层引理：Σ_{q∈Ioc Q A}|modelCoeff|·annMass ≤ (n^{5/6}/(2Q))·Σ_{g|n,g≤A}(g/φ(g))·T(A/g)
    （q = g·m 分解，φ(gm) ≥ φ(g)φ(m)，丢掉 q > Q 约束）。
 5. hlow 装配：分层 + T ≤ 8 + lowWindowSum_le_quarter_pow + G-表 ⟹ hlow。
+
+
+## 对角项障碍与 hlow 的渐近闭合（2026-11-30 凌晨）
+
+### 诊断：固定 n=2^63 处 hlow 为假（对角项主导）
+
+hlow 要求
+`G(n)·μ(B) − (e/7)n ≤ Σ_{q∈Ioc(Qf,A)} modelCoeff·annMass`，
+其中对角项 `G(n)·μ(B)`，`G(n) := goldbachConv n n = Σ_{i≤n} GW(i)GW(n−i)`。
+
+- `G(n) ≈ 𝔖(n)·n`（经典奇异级数和；n=2^63 时 𝔖≈2C₂≈1.32）。
+- `μ(B) ≈ Σ_{q≤Q1}(q+1)·2H/(qn) ≈ 2H·Q1/n = 512·Q1²·Qf/n = 512·ln²n/n^{1/3}`。
+  n=2^63：Q1=2^21≈2.1e6，Qf=63²=3969，H=256·Q1·Qf≈2.1e12，
+  μ(B)≈0.96 —— **宽弧区域在 2^63 处几乎覆盖全区间**。
+- 于是对角项/n ≈ 1.32·0.96 ≈ 1.27，减去 e/7≈0.39 后 ≈ 0.88，
+  而模型和上界/n ≤ 2000/Qf ≈ 0.50。0.88 > 0.50，**hlow@2^63 为假**。
+- 数值上 G(n)·μ(B) ≈ n·𝔖(n)·0.59（0.96·1.32/2.16 折算），任何固定截断常数都压不住。
+
+**结论**：Route B 第 5 步（固定 n 装配）在 2^63 处不可行；冻结任务系改取
+**∃N 渐近式** `wideAnnulusModelFloor_asymptotic : 0 < e → ∃ N, ∀ n ≥ N, WideAnnulusModelFloor n e`。
+渐近上 μ(B) = O(ln²n/n^{1/3}) → 0、模型和 = O(n/Qf) = O(n/ln²n) → 0，
+两者都压得过对角项 O(n·𝔖(n)·μ(B)) = o(n)。
+
+### 本轮渐近闭合的常数链（已形式化）
+
+1. **模型和**（`modelAbs_le_const`，block1，已入主文件）：
+   `Σ_{q∈Ioc(Qf n) A} |modelCoeff n q|·annMassOuter n q ≤ 2000·n/Qf n`（n≥2^63, A≤Q1f）。
+   链条：`annMassOuter_le_decay`（annMass ≤ 4n^{1/6}/q²）+ `modelCoeff_abs_le`（≤ n^{2/3}/φ(q)）
+   ⟹ 项界 4n^{5/6}/(φ(q)q²)；按 g=gcd(q,n) 分层（`layering_core`，q=g·m、φ 超乘性、
+   Σ_{c}1/(φ(c)c²)≤2、Σ_{l sqfree}1/(φ(l)l)≤2 ⟹ T ≤ 8(1+ln(A/g))）
+   ⟹ 总和 ≤ 8·(n^{5/6}/Q)·Σ_{g|n,g≤A} (g/φ(g))·(1+ln(A/g))
+   ≤ 8·(n^{5/6}/Q)·(1/4)·A^{1/4}·G(n)（`lowWindowSum_le_quarter_pow`）
+   ≤ 8·(n^{5/6}/Q)·(1/4)·n^{1/12}·(2039/5)·n^{1/12}（`goldG_bound`，p≤47 表 + p≥53 一致界）
+   = 8·(2039/20)·n/Q ≤ 1631.2·n/Q ≤ 2000·n/Q（Q=Qf≥1，4/e^{3/4}≤2）。
+2. **对角项**（`diag_annInt_le`，block2）：
+   `G(n)·(annInt 0 B).re ≤ 1.1e10·n^{5/6}`（n≥2^63）。链条：
+   G(n) ≤ (n+1)ln²n（GW ≤ ln n）；`(annInt 0 B).re = μ(B∩(0,1])`（`annInt_zero_re_eq`）
+   ≤ μ(B) ≤ μ(wideArcs) ≤ Q1·4H/n = 1024·Q1²·Qf/n ≤ 16384·ln²n/n^{1/3}
+   （Q1 ≤ n^{1/3}，Qf ≤ 16ln²n 由 log₂(n+2) ≤ 4ln n、ln⁴n ≤ 331776·n^{1/6}）
+   ⟹ 对角项 ≤ 2n·ln²n·16384·ln²n/n^{1/3} = 32768·ln⁴n·n^{2/3}
+   ≤ 32768·331776·n^{5/6} = 1.087e10·n^{5/6} ≤ 1.1e10·n^{5/6}。
+3. **装配**（`wideAnnulusModelFloor_asymptotic`，block2）：取
+   `K = 1200 + 40·⌈1/e⌉`、`N = 2^K`，则对一切 n ≥ N：
+   (a) K² ≥ 28000/e ⟹ Qf(n) ≥ 28000/e ⟹ 2000n/Qf ≤ (e/14)n；
+   (b) 38 + log₂(1/e) ≤ K/6 ⟹ 2^{K/6} ≥ 2^38·(1/e) ≥ 1.54e11/e ⟹ n^{1/6} ≥ 1.54e11/e
+   ⟹ 1.1e10·n^{5/6} ≤ (e/14)n。
+   两半相加恰好吃掉 (e/7)n，故 hlow 对每个截断 A∈(Qf, Q1] 成立，
+   经 `wideAnnulusModelFloor_of_lowFloor` 得 `WideAnnulusModelFloor n e`。
+
+### 形式化状态
+
+- block1（key_frac / layering_core / modelAbs_le_layered / divisorsT_le_lowWindowSum /
+  modelAbs_le_const）已并入 `Conjectures/Goldbach/WideRemainderOuterFloor.lean` 并通过编译。
+- block2（div_le_iff_of_pos / log_two_gt_half / GW_le_log_of_le / goldbachConv_self_le /
+  annInt_zero_re_eq / annInt_zero_re_le / volume_wideArcs_le / diag_annInt_le /
+  wideAnnulusModelFloor_asymptotic）已并入并编译通过。
+- Route B 清单第 1–4 项完成（Euler 乘积/常数 8/分层/G-上界，均并入 block1）；
+  第 5 项按上述改为渐近式并完成。
+- **未关闭**：冻结任务本身（even_part_bound 仍依赖 WideAnnulusP2 深输入开放命题）。
+  本轮把 WideAnnulusModelFloor 从条件命题变为无条件渐近定理，
+  冻结任务系此后只差 P2 一类深输入。
