@@ -7159,14 +7159,82 @@ lemma even_part_bound_of_floors (n : ℕ) (heven : Even n) {e : ℝ} (he : 0 < e
   have hEN : 0 ≤ (e:ℝ) * n := mul_nonneg he.le (Nat.cast_nonneg n)
   linarith
 
+/-! ### The deep premises: signed model proximity (P2) and the model floor
+
+The even-`m` core reduces to two natural shared inputs, both stated over the
+target band `B = remainder ∖ inner` and its half-shift:
+
+1. **P2 (signed model proximity)** `WideAnnulusP2`: the true Goldbach integral
+   `JG` over the band is within `(e/6)·n` of the kernel-collapse model
+   `wideAnnulusModel` — the medium-band character mean-square estimate pushed to
+   `q ≤ n^{1/3}`, or a fixed zero-free strip for Dirichlet `L`-functions. This is
+   the same deep input as the inner floor (discussion #3806, PR #3931).
+2. **Model floor** `WideAnnulusModelFloor`: the kernel-collapse model dominates
+   the diagonal-inclusive floor `G(n)·μ(B) − (e/6)·n`, i.e. the model's
+   off-diagonal part over the wide annuli is bounded below. The high window
+   `q ≫ Q·n^{1/6}` follows from the BandTail prefix floors (`BandTailExtract`);
+   the low window is part of the open core. -/
+
+/-- **Kernel-collapse model sum** over the wide annuli `Q < q ≤ Q₁`: the
+Ramanujan-collapsed model `(μ(q)/φ(q))²·c_q(n)·annMassOuter n q` (see
+`collapse_sum_csum`) — the model of the grouped signed series over the target
+band. -/
+noncomputable def wideAnnulusModel (n : ℕ) : ℝ :=
+  ∑ q ∈ Finset.Ioc (Qf n) (Q1f n),
+    (((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ)) ^ 2
+      * (csum q n).re * annMassOuter n q
+
+/-- **P2: wide-annulus signed model proximity** — the true Goldbach integral over
+the target band and over its half-shift is within `(e/6)·n` of the
+kernel-collapse model. For even `n` the half-shifted band has the *same* model
+value (the half-period twist `e(−n/2) = 1`), so both instances share one model
+sum. -/
+def WideAnnulusP2 (n : ℕ) (e : ℝ) : Prop :=
+  |JG n (remainderRegion n \ innerRegion n) - wideAnnulusModel n| ≤ (e/6) * n
+    ∧ |JG n (shiftHalf (remainderRegion n \ innerRegion n)) - wideAnnulusModel n|
+        ≤ (e/6) * n
+
+/-- **Wide-annulus model floor**: the kernel-collapse model dominates the
+diagonal-inclusive floor `G(n)·μ(B) − (e/6)·n`; equivalently, the model's
+off-diagonal part over the wide annuli is bounded below by `−(e/6)·n`. -/
+def WideAnnulusModelFloor (n : ℕ) (e : ℝ) : Prop :=
+  wideAnnulusModel n
+    ≥ goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/6) * n
+
 /-- **Remaining deep core (even-`m` half).** The even-`m` part of the grouped
-off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`.
-This is precisely the medium-band signed cancellation: the small-`|j|` Mertens/PNT
-class-uniformity bound plus the large-`|j|` oscillation (character mean-square over
-the medium band, or a fixed zero-free strip for Dirichlet `L`-functions) — the shared
-deep input with inner-floor (discussion #3806, PR #3931 routes 1/2). Via
-`even_part_bound_of_floors` it reduces to the two floor statements for `B` and
+off-diagonal signed series over `remainder ∖ inner` is bounded below by `−(2e/3)·n`,
+given the two deep premises `WideAnnulusP2` and `WideAnnulusModelFloor`. Via
+`even_part_bound_of_floors` this is exactly the two floor statements for `B` and
 `shiftHalf B` — the cut children. -/
+lemma even_part_bound_of_deep (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e)
+    (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n)
+    (hP2 : WideAnnulusP2 n e) (hmf : WideAnnulusModelFloor n e) :
+    -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
+      goldbachConv n m * (annInt ((m:ℤ) - (n:ℤ)) (remainderRegion n \ innerRegion n)).re := by
+  classical
+  have hB : MeasurableSet (remainderRegion n \ innerRegion n) :=
+    (measurableSet_remainderRegion n).diff (measurableSet_innerRegion n)
+  have hsub : remainderRegion n \ innerRegion n ⊆ Set.Icc (0:ℝ) 1 :=
+    Set.diff_subset.trans (remainderRegion_subset_Icc n hn)
+  obtain ⟨hP21, hP22⟩ := hP2
+  obtain ⟨hP21l, _⟩ := abs_le.mp hP21
+  have hmf' : wideAnnulusModel n
+      ≥ goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re - (e/6) * n := hmf
+  have hf1 : goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+        - (e/3) * n ≤ JG n (remainderRegion n \ innerRegion n) := by
+    linarith
+  obtain ⟨hP22l, _⟩ := abs_le.mp hP22
+  have hf2 : goldbachConv n n * (annInt 0 (remainderRegion n \ innerRegion n)).re
+        - (e/3) * n ≤ JG n (shiftHalf (remainderRegion n \ innerRegion n)) := by
+    linarith
+  exact even_part_bound_of_floors n heven he hbig hB hsub hf1 hf2
+
+/-- **Remaining deep core (even-`m` half).** The unconditional form of the even-`m`
+bound. By `even_part_bound_of_deep` it follows from the two deep premises
+`WideAnnulusP2` (signed model proximity) and `WideAnnulusModelFloor` (model
+floor) — this `sorry` is the *only* remaining open input of the file, and it is
+exactly the shared medium-band deep input with the inner floor (discussion
+#3806, PR #3931). -/
 lemma even_part_bound (n : ℕ) (hn : 2^63 ≤ n) (heven : Even n) {e : ℝ} (he : 0 < e)
     (hbig : 2 ^ (60 + 12 * Nat.ceil (1 / e)) ≤ n) :
     -(2 * e / 3) * n ≤ ∑ m ∈ (Finset.range (2 * n + 1)).filter (fun m => m % 2 = 0 ∧ m ≠ n),
