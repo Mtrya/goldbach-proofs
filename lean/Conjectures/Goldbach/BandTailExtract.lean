@@ -1,6 +1,6 @@
 import Mathlib
 
-/- BandTail engine extracted from the verified FrontierGrhMediumZones module (Apache-2.0); namespaced under `BandTail` (was `GoldbachExplicitModeledMajor`) to keep it importable alongside the medcore modules. -/
+/- HiWin engine extracted from the verified FrontierGrhMediumZones module (Apache-2.0); namespaced under `HiWin` (was `GoldbachExplicitModeledMajor`) to keep it importable alongside the medcore modules. -/
 
 section
 
@@ -15,7 +15,7 @@ The estimate applies to every positive even target.
 
 open Finset Filter MeasureTheory
 
-namespace BandTail
+namespace HiWin
 noncomputable section
 
 def phase (x : ℝ) : ℂ := Complex.exp (((2 * Real.pi * x : ℝ) : ℂ) * Complex.I)
@@ -83,10 +83,10 @@ theorem cutoff_positive (n : ℕ) : 1 ≤ cutoff n :=
 theorem width_nonneg (n q : ℕ) : 0 ≤ width n q := by unfold width; positivity
 
 end
-end BandTail
+end HiWin
 
 /- The finite CRT and prime-power calculations below adapt goldbach-proofs PRs #207 (XianWu18) and #203 (wzhxzkk), Apache-2.0. -/
-namespace BandTail.RamanujanCRT
+namespace HiWin.RamanujanCRT
 private def unitsBelow (m : ℕ) := (Finset.range m).filter (fun a => Nat.Coprime a m)
 
 private theorem unitsBelow_card (m : ℕ) : (unitsBelow m).card = m.totient := by
@@ -176,8 +176,8 @@ theorem crt :
   rw [← Finset.sum_product']
   exact Finset.sum_congr rfl (fun x _ => phase_pair q r h x.1 x.2 hq hr)
 
-end BandTail.RamanujanCRT
-namespace BandTail.RamanujanPower
+end HiWin.RamanujanCRT
+namespace HiWin.RamanujanPower
 open Finset
 
 theorem primePower :
@@ -250,9 +250,9 @@ theorem primePower :
   rw [hfilter, ← full _ (pow_pos hp.pos (j+1)), ← full _ hm, ← removed]
   exact eq_sub_of_add_eq (sum_sdiff hsub)
 
-end BandTail.RamanujanPower
+end HiWin.RamanujanPower
 
-namespace BandTail
+namespace HiWin
 
 open Finset
 open scoped ComplexConjugate
@@ -312,9 +312,9 @@ theorem coefficient_higher_power {p : ℕ} (hp : p.Prime) (k n : ℕ) :
   simp [coefficient, h]
 
 end
-end BandTail
+end HiWin
 
-namespace BandTail
+namespace HiWin
 
 open Finset
 
@@ -352,14 +352,14 @@ theorem coefficient_prime_product (n : ℕ) (s : Finset ℕ)
 
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
-open Finset BandTail
+namespace HiWin
+open Finset HiWin
 noncomputable section
 
 private theorem coprime_prod_factors {p : ℕ} {s : Finset ℕ} (hp : p.Prime)
@@ -469,14 +469,14 @@ theorem coefficient_factorization (q n : ℕ) (hsq : Squarefree q) (hn : 0<n) :
   congr 1
   simp only [div_eq_mul_inv, mul_inv, mul_pow, inv_pow]; ring
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
-open Finset ArithmeticFunction BandTail
+namespace HiWin
+open Finset ArithmeticFunction HiWin
 open scoped ArithmeticFunction.Moebius ArithmeticFunction.zeta
 noncomputable section
 
@@ -595,13 +595,13 @@ theorem h_cube (n p j : ℕ) (hp : p.Prime) : h n (p^(j+3))=0 := by
   simpa [show j+2+1=j+3 by omega] using he
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
+namespace HiWin
 open Finset
 noncomputable section
 
@@ -759,7 +759,7 @@ theorem totient_tail (X v U : ℕ) (hv : 0<v) :
     _ ≤ 8*v := by nlinarith only [mul_le_mul_of_nonneg_left (totient_series U) (show 0≤(v:ℝ) by positivity)]
 
 end
-end BandTail
+end HiWin
 
 end
 
@@ -768,7 +768,7 @@ section
 /- The finite phase and Ramanujan identities in this section are adapted from
 DFQDZZ's Apache-2.0 proof in goldbach-proofs PR #316,
 commit e4ab24712555ae8c2c926adf19d368a9fb392c35. -/
-namespace BandTail
+namespace HiWin
 open Finset MeasureTheory
 open scoped ComplexConjugate
 noncomputable section
@@ -890,14 +890,14 @@ theorem windowModel_re (n A B : ℕ) (hA : 1≤A) :
   rw [hc,Complex.mul_re]; simp
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
-open Finset BandTail MeasureTheory Filter Topology
+namespace HiWin
+open Finset HiWin MeasureTheory Filter Topology
 noncomputable section
 
 private theorem mass_nonneg (n q : ℕ) : 0 ≤ kernelMass n (width n q) := by
@@ -1033,14 +1033,14 @@ theorem model_from_prefix (n B R : ℕ) (δ : ℝ) (hn : 1 ≤ n) (hR : 1 ≤ R)
     positivity
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
-open Finset BandTail Filter Topology
+namespace HiWin
+open Finset HiWin Filter Topology
 noncomputable section
 
 theorem floor_from_uniform
@@ -1070,13 +1070,13 @@ theorem floor_from_uniform
   exact neg_le_neg (mul_le_mul_of_nonneg_right hk (by positivity))
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
+namespace HiWin
 open Finset ArithmeticFunction
 open scoped ArithmeticFunction.zeta
 noncomputable section
@@ -1236,13 +1236,13 @@ theorem signedPrefix (n J : ℕ) (hJ : 0<J) :
   linarith
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
+namespace HiWin
 open Finset ArithmeticFunction
 noncomputable section
 
@@ -1380,13 +1380,13 @@ theorem dyadic_approx (n X J : ℕ) (hX : 0<X) (hJ : 0<J) (hJX : J≤X) (t e : �
   exact (abs_add_le _ _).trans (add_le_add hsmall hlarge)
 
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace GoldbachModelMean
+namespace HiWinMean
 
 open Finset Filter Topology
 
@@ -1502,14 +1502,14 @@ theorem fewFactors_eventually (k : ℕ) (e : ℝ) (he : 0<e) :
       _ ≤ _ := mul_le_mul_of_nonneg_right hphi.le (by positivity)
     nlinarith only [h',hf,hg,hr,mul_nonneg he.le (Nat.cast_nonneg X (α:=ℝ))]
 
-end GoldbachModelMean
+end HiWinMean
 
 end
 
 section
 
 noncomputable section
-namespace GoldbachModelMean.Brun
+namespace HiWinMean.Brun
 open Finset Filter
 
 def product (s : Finset ℕ) := ∏ p ∈ s, p
@@ -1631,14 +1631,14 @@ theorem errorEnvelope (P : Finset ℕ) (hp : ∀ p∈P, p.Prime) (r X : ℕ) :
     _ ≤ (X:ℝ)*(Real.exp (2*harmonic P)/(2:ℝ)^r) :=
       mul_le_mul_of_nonneg_left (reciprocalLayer P hp r) (Nat.cast_nonneg _)
     _ = _ := by ring
-end GoldbachModelMean.Brun
+end HiWinMean.Brun
 
 end
 
 section
 
 noncomputable section
-namespace GoldbachModelMean.Brun
+namespace HiWinMean.Brun
 open Finset Filter
 
 private lemma floorIneq (m d : ℕ) (hd : 0<d) :
@@ -1664,7 +1664,7 @@ private lemma floorDiff (X Y d : ℕ) (hd : 0<d) (hY : 0<Y) :
 
 private lemma layerCard (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r j X : ℕ) (hj : j≤r) :
     ((P.powersetCard j).filter (fun s => product s ≤ X)).card ≤
-      (GoldbachModelMean.fewFactors r (X+1)).card := by
+      (HiWinMean.fewFactors r (X+1)).card := by
   apply Finset.card_le_card_of_injOn product
   · intro s hs
     obtain ⟨hP,hX⟩ := mem_filter.mp hs
@@ -1681,7 +1681,7 @@ private lemma layerCard (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r j X : ℕ) 
 private lemma layerDiff (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r j X Y : ℕ)
     (hj : j≤r) (hY : 0<Y) (hYX : Y≤X) :
     |divisCount P j X-(X:ℝ)/Y*divisCount P j Y| ≤
-      ((GoldbachModelMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
+      ((HiWinMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
   classical
   unfold divisCount
   rw [mul_sum,←sum_sub_distrib]
@@ -1701,12 +1701,12 @@ private lemma layerDiff (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r j X Y : ℕ
 theorem truncDiff (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r X Y : ℕ)
     (hY : 0<Y) (hYX : Y≤X) :
     |trunc P r X-(X:ℝ)/Y*trunc P r Y| ≤
-      ((r:ℝ)+1)*((GoldbachModelMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
+      ((r:ℝ)+1)*((HiWinMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
   unfold trunc
   rw [mul_sum,←sum_sub_distrib]
   apply (abs_sum_le_sum_abs _ _).trans
   calc
-    _ ≤ ∑ j ∈ range (r+1), ((GoldbachModelMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
+    _ ≤ ∑ j ∈ range (r+1), ((HiWinMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) := by
       apply sum_le_sum
       intro j hj
       have hh := layerDiff P hp r j X Y (by have := mem_range.mp hj;omega) hY hYX
@@ -1715,14 +1715,14 @@ theorem truncDiff (P : Finset ℕ) (hp : ∀ p∈P,p.Prime) (r X Y : ℕ)
       simpa using hh
     _ = _ := by simp [mul_assoc]
 
-end GoldbachModelMean.Brun
+end HiWinMean.Brun
 
 end
 
 section
 
 noncomputable section
-namespace GoldbachModelMean.Brun
+namespace HiWinMean.Brun
 open Finset Filter
 
 theorem uniform_lowH (H C e : ℝ) (hC : 1≤C) (he : 0<e) :
@@ -1733,7 +1733,7 @@ theorem uniform_lowH (H C e : ℝ) (hC : 1≤C) (he : 0<e) :
   let A : ℝ := ((r:ℝ)+1)*(1+C)
   have hA : 0<A := by dsimp [A];positivity
   have heps : 0<e/(4*A) := by positivity
-  obtain ⟨x₀,hx⟩ := eventually_atTop.mp (GoldbachModelMean.fewFactors_eventually r (e/(4*A)) heps)
+  obtain ⟨x₀,hx⟩ := eventually_atTop.mp (HiWinMean.fewFactors_eventually r (e/(4*A)) heps)
   filter_upwards [eventually_ge_atTop x₀,eventually_ge_atTop 1] with X hX hX1
   intro Y hY hYX hscale P hp hH
   have hY' : (0:ℝ)<Y := by exact_mod_cast hY
@@ -1752,11 +1752,11 @@ theorem uniform_lowH (H C e : ℝ) (hC : 1≤C) (he : 0<e) :
     exact mul_le_mul_of_nonneg_left hcoeff (Nat.cast_nonneg _)
   have hf := hx (X+1) (by omega)
   push_cast at hf
-  have hL : ((r:ℝ)+1)*((GoldbachModelMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) ≤ (X:ℝ)*(e/2) := by
+  have hL : ((r:ℝ)+1)*((HiWinMean.fewFactors r (X+1)).card:ℝ)*(1+(X:ℝ)/Y) ≤ (X:ℝ)*(e/2) := by
     calc
-      _ ≤ ((r:ℝ)+1)*((GoldbachModelMean.fewFactors r (X+1)).card:ℝ)*(1+C) :=
+      _ ≤ ((r:ℝ)+1)*((HiWinMean.fewFactors r (X+1)).card:ℝ)*(1+C) :=
         mul_le_mul_of_nonneg_left (by linarith) (by positivity)
-      _ = A*((GoldbachModelMean.fewFactors r (X+1)).card:ℝ) := by dsimp [A];ring
+      _ = A*((HiWinMean.fewFactors r (X+1)).card:ℝ) := by dsimp [A];ring
       _ ≤ A*(e/(4*A)*((X:ℝ)+1)) := mul_le_mul_of_nonneg_left hf hA.le
       _ = e/4*((X:ℝ)+1) := by field_simp
       _ ≤ _ := by nlinarith [mul_nonneg he.le (sub_nonneg.mpr hx1)]
@@ -1773,15 +1773,15 @@ theorem uniform_lowH (H C e : ℝ) (hC : 1≤C) (he : 0<e) :
     abs_div,abs_of_pos hX']
   exact (div_le_iff₀ hX').mpr hab
 
-end GoldbachModelMean.Brun
+end HiWinMean.Brun
 
 end
 
 section
 
 noncomputable section
-namespace BandTail
-open Finset Filter GoldbachModelMean.Brun
+namespace HiWin
+open Finset Filter HiWinMean.Brun
 
 def exceptionalPrimes (n X : ℕ) : Finset ℕ := (Icc 1 X).filter (fun p => p.Prime ∧ ¬p∣n)
 def meanG (n X : ℕ) : ℝ := (∑ k ∈ Icc 1 X,g n k)/X
@@ -1830,13 +1830,13 @@ theorem meanG_le_one (n X : ℕ) : meanG n X≤1 := by
         simp only [g,ArithmeticFunction.coe_mk];split_ifs <;> norm_num
       _ = _ := by simp
 
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
+namespace HiWin
 open Finset
 noncomputable section
 
@@ -1925,15 +1925,15 @@ theorem highH (n X : ℕ) (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime ∧ ¬p∣
   apply le_of_mul_le_mul_right (a:=H) _ hpos
   nlinarith only [hdom,h3,h2]
 end
-end BandTail
+end HiWin
 
 end
 
 section
 
 noncomputable section
-namespace BandTail
-open Finset Filter GoldbachModelMean.Brun
+namespace HiWin
+open Finset Filter HiWinMean.Brun
 
 theorem mean_slow (C e : ℝ) (hC : 1≤C) (he : 0<e) :
     ∀ᶠ X : ℕ in atTop, ∀ Y : ℕ, 0<Y → Y≤X → (X:ℝ)≤C*Y →
@@ -1944,7 +1944,7 @@ theorem mean_slow (C e : ℝ) (hC : 1≤C) (he : 0<e) :
   intro Y hY hYX hscale n
   let P := exceptionalPrimes n X
   have hprime (p) (hp : p∈P) : p.Prime ∧ ¬p∣n := (mem_filter.mp hp).2
-  have hh : harmonic P=frequency P := by simp [GoldbachModelMean.Brun.harmonic,frequency,one_div]
+  have hh : harmonic P=frequency P := by simp [HiWinMean.Brun.harmonic,frequency,one_div]
   by_cases hc : harmonic P≤H
   · have hh := hlow Y hY hYX hscale P (fun p h => (hprime p h).1) hc
     rwa [count_eq_g n X X le_rfl,count_eq_g n X Y hYX] at hh
@@ -1971,13 +1971,13 @@ theorem mean_slow (C e : ℝ) (hC : 1≤C) (he : 0<e) :
     rw [abs_le]
     constructor <;> linarith [meanG_nonneg n X, meanG_nonneg n Y]
 
-end BandTail
+end HiWin
 
 end
 
 section
 
-namespace BandTail
+namespace HiWin
 open Finset Filter
 noncomputable section
 
@@ -2071,5 +2071,5 @@ theorem uniform_prefix_floor (R : ℕ) (hR : 1 ≤ R) (δ : ℝ) (hδ : 0<δ) :
   linarith
 
 end
-end BandTail
+end HiWin
 end

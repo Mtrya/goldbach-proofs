@@ -1,6 +1,7 @@
 import Mathlib
 import PEqualNP.Outside.L_goldbach_frontier_medcore_model_floor
 import PEqualNP.Outside.L_goldbach_skirt_paired_annulus_kernel
+import Conjectures.Goldbach.BandTailExtract
 
 open Real Complex intervalIntegral
 
@@ -7293,3 +7294,388 @@ theorem WideRemainderOuterFloor : let w := fun k : ℕ => if Nat.Prime k then Re
   apply floor_of_offdiag n (measurableSet_outerTarget n) hε
   rw [offdiag_sum_grouped]
   exact deep_signed_bound n heven hε hn
+
+/-! ### The high-window model floor
+
+The kernel-collapse model `wideAnnulusModel` splits at a cutoff `A` into a low
+window `Q < q ≤ A` (the open core of the model floor) and a high window
+`A < q ≤ Q₁`.  For the high window the BandTail prefix floors
+(`BandTail.uniform_prefix_floor`, proved unconditionally in `BandTailExtract`)
+give a one-sided Abel bound: the main term `∑ F n q · (M(H_q)/q)` is bounded
+below by `−(e/100)·n` by summation by parts against the decreasing weight
+`M(H_q)/q`, and the inner-radius remainder `∑ F n q · (M(h_q)/q)` has absolute
+value at most `(e/100)·n` by the totient tail bound.  Hence the high-window
+tail of the model is bounded below by `−(e/50)·n`. -/
+
+section HighWindow
+
+open scoped ComplexConjugate
+
+/-- The Ramanujan-collapsed model coefficient `(μ(q)/φ(q))²·c_q(n)` — the
+coefficient of the outer-annulus mass in `wideAnnulusModel`. -/
+noncomputable def modelCoeff (n q : ℕ) : ℝ :=
+  (((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ)) ^ 2 * (csum q n).re
+
+/-- `wideAnnulusModel` groups the model coefficients against the outer-annulus
+masses. -/
+lemma wideAnnulusModel_eq (n : ℕ) : wideAnnulusModel n
+    = ∑ q ∈ Finset.Ioc (Qf n) (Q1f n), modelCoeff n q * annMassOuter n q := rfl
+
+/-- The kernel mass is nonnegative for nonnegative radius. -/
+lemma annKernelMass_nonneg (n : ℕ) {b : ℝ} (hb : 0 ≤ b) :
+    0 ≤ GoldbachExplicitModeledMajor.kernelMass n b := by
+  have h0 : GoldbachExplicitModeledMajor.kernelMass n 0 = 0 := by
+    unfold GoldbachExplicitModeledMajor.kernelMass
+    rw [neg_zero, intervalIntegral.integral_same]
+  have h1 := GoldbachExplicitModeledMajor.kernelMass_mono (by norm_num : (0:ℝ) ≤ 0) hb n
+  rw [h0] at h1
+  exact h1
+
+/-- `c_q(1) = μ(q)`. -/
+lemma csum_one_eq_moebius (q : ℕ) (hq : 0 < q) :
+    csum q 1 = ((ArithmeticFunction.moebius q : ℤ) : ℂ) := by
+  by_cases hsq : Squarefree q
+  · exact csum_of_coprime q 1 hq hsq (Nat.coprime_one_left q)
+  · rw [csum_eq_intCast q 1 hq, Nat.gcd_one_right q]
+    simp
+
+/-- The canonical injection of `ℕ` into `ℂ` is the real embedding. -/
+lemma natCast_complex_eq (n : ℕ) : ((n : ℕ) : ℂ) = Complex.ofReal ((n : ℕ) : ℝ) := rfl
+
+/-- The high-window Ramanujan sum is the conjugate of `csum` — the phase
+conventions agree up to conjugation. -/
+lemma HiWin_ram_eq_conj_csum (q n : ℕ) : HiWin.ram q n = conj (csum q n) := by
+  have hterm : ∀ a : ℕ, HiWin.phase ((n:ℝ) * a / q) = conj (GE (-(n:ℝ) * a / q)) := by
+    intro a
+    have hpe : HiWin.phase ((n:ℝ) * a / q) = GE ((n:ℝ) * a / q) := rfl
+    rw [hpe, conj_GE]
+    congr 1
+    ring
+  unfold HiWin.ram csum
+  rw [map_sum (starRingEnd ℂ)]
+  exact Finset.sum_congr rfl fun a _ => hterm a
+
+/-- Conjugating the high-window Ramanujan sum recovers `csum`. -/
+lemma conj_HiWin_ram_eq_csum (q n : ℕ) : conj (HiWin.ram q n) = csum q n := by
+  have hterm : ∀ a : ℕ, conj (HiWin.phase ((n:ℝ) * a / q)) = GE (-(n:ℝ) * a / q) := by
+    intro a
+    have hpe : HiWin.phase ((n:ℝ) * a / q) = GE ((n:ℝ) * a / q) := rfl
+    rw [hpe, conj_GE]
+    congr 1
+    ring
+  unfold HiWin.ram csum
+  rw [map_sum (starRingEnd ℂ)]
+  exact Finset.sum_congr rfl fun a _ => hterm a
+
+/-- The BandTail connection: `HiWin.F n q = q·modelCoeff n q`. -/
+lemma HiWin_F_eq_modelCoeff (n q : ℕ) (hq : 0 < q) :
+    HiWin.F n q = (q:ℝ) * modelCoeff n q := by
+  have hF : HiWin.F n q = (q:ℝ) * (HiWin.coefficient q n).re := by
+    simp [HiWin.F]
+  rw [hF]
+  have hram1 : HiWin.ram q 1 = (((ArithmeticFunction.moebius q : ℤ) : ℝ) : ℂ) := by
+    rw [HiWin_ram_eq_conj_csum, csum_one_eq_moebius q hq, starRingEnd_apply, star_intCast]
+    simp
+  have hcoef : (HiWin.coefficient q n).re = modelCoeff n q := by
+    have hreal : csum q n = (((csum q n).re : ℝ) : ℂ) := by
+      have h := Complex.re_add_im (csum q n)
+      simp only [csum_im_eq_zero q n hq, Complex.ofReal_zero, zero_mul, add_zero] at h
+      exact h.symm
+    unfold HiWin.coefficient modelCoeff
+    rw [natCast_complex_eq, hram1, conj_HiWin_ram_eq_csum, hreal, ← Complex.ofReal_div,
+      ← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re, Complex.ofReal_re]
+  rw [hcoef]
+
+/-- For `g ∣ q` with `q` squarefree, `φ(g) ≤ φ(q)`. -/
+lemma totient_le_totient_of_dvd_of_squarefree {g q : ℕ} (hq0 : 0 < q) (hsq : Squarefree q)
+    (hdvd : g ∣ q) : Nat.totient g ≤ Nat.totient q := by
+  have hdvd' := hdvd
+  obtain ⟨m, hm⟩ := hdvd'
+  have hg0 : 0 < g := Nat.pos_of_dvd_of_pos hdvd hq0
+  have hm0 : 0 < m := by
+    rcases Nat.eq_zero_or_pos m with h | h
+    · subst h
+      rw [Nat.mul_zero] at hm
+      omega
+    · exact h
+  have hcop : Nat.Coprime g m :=
+    Nat.coprime_of_squarefree_mul (by rw [← hm]; exact hsq)
+  rw [hm, Nat.totient_mul hcop]
+  exact le_mul_of_one_le_right (Nat.cast_nonneg _) (Nat.totient_pos.mpr hm0)
+
+/-- The model coefficient is bounded by the reciprocal totient. -/
+lemma abs_modelCoeff_le_inv_totient (n q : ℕ) (hq : 0 < q) :
+    |modelCoeff n q| ≤ 1 / (Nat.totient q : ℝ) := by
+  have hφ0 : (0:ℝ) < Nat.totient q := by exact_mod_cast Nat.totient_pos.mpr hq
+  by_cases hsf : Squarefree q
+  · have hμsq : ((ArithmeticFunction.moebius q : ℤ) : ℝ) ^ 2 = 1 := by
+      have := ArithmeticFunction.moebius_sq_eq_one_of_squarefree hsf
+      exact_mod_cast this
+    have hab := abs_csum_re_le_totient_gcd q n hq hsf
+    have hmono := totient_le_totient_of_dvd_of_squarefree hq hsf (Nat.gcd_dvd_left q n)
+    have hge : (0:ℝ) ≤ 1 / (Nat.totient q : ℝ) ^ 2 := by positivity
+    have h0 : modelCoeff n q
+        = (((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ)) ^ 2
+            * (csum q n).re := rfl
+    calc |modelCoeff n q|
+        = |(((ArithmeticFunction.moebius q : ℤ) : ℝ) / (Nat.totient q : ℝ)) ^ 2|
+            * |(csum q n).re| := by rw [h0, abs_mul]
+      _ = 1 / (Nat.totient q : ℝ) ^ 2 * |(csum q n).re| := by
+          rw [div_pow, hμsq,
+            abs_of_pos (div_pos (by norm_num) (pow_pos (by exact_mod_cast hφ0) 2))]
+      _ ≤ 1 / (Nat.totient q : ℝ) ^ 2 * (Nat.totient (Nat.gcd q n) : ℝ) :=
+          mul_le_mul_of_nonneg_left hab hge
+      _ ≤ 1 / (Nat.totient q : ℝ) ^ 2 * (Nat.totient q : ℝ) :=
+          mul_le_mul_of_nonneg_left (by exact_mod_cast hmono) hge
+      _ = 1 / (Nat.totient q : ℝ) := by field_simp
+  · have hμ0 : (ArithmeticFunction.moebius q : ℤ) = 0 :=
+      ArithmeticFunction.moebius_eq_zero_of_not_squarefree hsf
+    have hmc : modelCoeff n q = 0 := by
+      unfold modelCoeff
+      rw [hμ0]; simp
+    rw [hmc, abs_zero]
+    exact div_nonneg (by norm_num) (Nat.cast_nonneg _)
+
+/-- **High-window model floor.**  The tail of the kernel-collapse model over the
+high moduli `A < q ≤ Q₁` is bounded below by `−(e/50)·n` for a cutoff `A` above
+the low window `Q < q ≤ A`.  The low window itself is the open core of the model
+floor (see `WideAnnulusModelFloor`).
+
+Proof sketch: split `annMassOuter n q = M(H_q) − M(h_q)` and write
+`modelCoeff n q = HiWin.F n q / q`.  The main term `∑ HiWin.F n q · (M(H_q)/q)`
+is bounded below by `−(e/100)·n` via `HiWin.weighted_prefix_lower` — Abel
+summation against the decreasing weight `M(H_q)/q`, using the unconditional
+BandTail prefix floors `HiWin.uniform_prefix_floor` with `δ = e/200` — while the
+inner-radius remainder has absolute value at most `(e/100)·n` by
+`kernelMass_le_length` and the totient tail bound `HiWin.totient_tail`, taking
+`A ≥ 6400·Q·n^{1/6}/e`. -/
+theorem high_window_model_floor (n : ℕ) (hn : 2^63 ≤ n) {e : ℝ} (he : 0 < e) :
+    ∃ A : ℕ, Qf n < A ∧
+      -(e/50)*n ≤ ∑ q ∈ Finset.Ioc A (Q1f n), modelCoeff n q * annMassOuter n q := by
+  classical
+  have hn0 : (0:ℝ) < n := by exact_mod_cast lt_of_lt_of_le (by norm_num : (0:ℕ) < 2^63) hn
+  have hn1 : 1 ≤ n := le_trans (by norm_num : (1:ℕ) ≤ 2^63) hn
+  have hnR : (1:ℝ) ≤ n := by exact_mod_cast hn1
+  have hQ1 : 1 ≤ Qf n := by
+    unfold Qf
+    have h1 : 0 < Nat.log 2 (n + 2) := Nat.log_pos (by norm_num : 1 < 2) (by linarith : 2 ≤ n + 2)
+    have h2 : 1 ≤ Nat.log 2 (n + 2) := Nat.succ_le_of_lt h1
+    rw [Nat.pow_two]
+    exact Nat.mul_le_mul h2 h2
+  have hQR : (1:ℝ) ≤ Qf n := by exact_mod_cast hQ1
+  -- the unconditional BandTail prefix floors
+  obtain ⟨A₀, hA₀⟩ := HiWin.uniform_prefix_floor (R := Q1f n + 1) (by norm_num)
+      ((e:ℝ)/200) (div_pos he (by norm_num))
+  set x := (6400:ℝ) * (Qf n:ℝ) * (n:ℝ)^(1/6:ℝ) / e with hx
+  set A := max (max A₀ (Nat.ceil x + 1)) (Qf n + 1) with hA
+  have hA₀le : A₀ ≤ A := le_trans (Nat.le_max_left A₀ (Nat.ceil x + 1)) (Nat.le_max_left _ _)
+  have hQple : Qf n + 1 ≤ A := Nat.le_max_right _ _
+  have hAth : Nat.ceil x + 1 ≤ A := le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _)
+  have hA1 : 1 ≤ A := le_trans (by norm_num) hQple
+  have hAQ : Qf n < A := lt_of_lt_of_le (Nat.lt_succ_of_le (Nat.le_refl _)) hQple
+  have hAthR : x ≤ (A:ℝ) := by
+    have h2 : ((Nat.ceil x : ℕ) : ℝ) + 1 ≤ A := by exact_mod_cast hAth
+    linarith [Nat.le_ceil x]
+  refine ⟨A, hAQ, ?_⟩
+  by_cases hAB : A ≤ Q1f n
+  · -- prefix floors for `HiWin.F n` over the window
+    have hprefix : ∀ i : ℕ, A ≤ i → i ≤ Q1f n →
+        -((e:ℝ)/200*A) ≤ ∑ q ∈ Finset.Ioc A i, HiWin.F n q := by
+      intro i hiA hiB
+      refine hA₀ A hA₀le n i hiA ?_
+      have h1 : Q1f n ≤ Q1f n * A := Nat.le_mul_of_pos_right _ (by exact_mod_cast hA1)
+      have h2 : Q1f n * A ≤ (Q1f n + 1) * A := by
+        have h3 : (Q1f n + 1) * A = Q1f n * A + A := by ring
+        omega
+      exact le_trans hiB (le_trans h1 h2)
+    -- the decreasing weight `M(H_q)/q`
+    set w : ℕ → ℝ := fun q => GoldbachExplicitModeledMajor.kernelMass n
+        ((Hf n:ℝ)/((q:ℝ)*(n:ℝ))) / q with hwdef
+    have hwnonneg : ∀ i : ℕ, A ≤ i → 0 ≤ w i := by
+      intro i _
+      exact div_nonneg (annKernelMass_nonneg n (by positivity)) (Nat.cast_nonneg i)
+    have hwmono : ∀ i : ℕ, A ≤ i → w (i+1) ≤ w i := by
+      intro i hi
+      have hi1 : 1 ≤ i := hA1.trans hi
+      have hi0 : (0:ℝ) < i := by exact_mod_cast hi1
+      simp only [hwdef]
+      push_cast
+      have hHle : (Hf n:ℝ)/(((i:ℝ)+1)*(n:ℝ)) ≤ (Hf n:ℝ)/((i:ℝ)*(n:ℝ)) := by
+        rw [div_le_div_iff₀ (mul_pos (by positivity) hn0) (mul_pos hi0 hn0)]
+        have hin : (i:ℝ)*(n:ℝ) ≤ ((i:ℝ)+1)*(n:ℝ) := by
+          have hexp : ((i:ℝ)+1)*(n:ℝ) = (i:ℝ)*(n:ℝ) + n := by ring
+          linarith [hn0.le]
+        calc (Hf n:ℝ) * ((i:ℝ)*(n:ℝ)) ≤ (Hf n:ℝ) * (((i:ℝ)+1)*(n:ℝ)) :=
+              mul_le_mul_of_nonneg_left hin (by positivity)
+          _ = (Hf n:ℝ) * (((i:ℝ)+1)*(n:ℝ)) := rfl
+      have hMmono := GoldbachExplicitModeledMajor.kernelMass_mono (by positivity) hHle n
+      have h1 : GoldbachExplicitModeledMajor.kernelMass n
+            ((Hf n:ℝ)/(((i:ℝ)+1)*(n:ℝ))) / ((i:ℝ)+1)
+          ≤ GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ))) / ((i:ℝ)+1) :=
+        div_le_div_of_nonneg_right hMmono (by positivity)
+      have h2 : GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ))) / ((i:ℝ)+1)
+          ≤ GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ))) / (i:ℝ) := by
+        rw [div_le_div_iff₀ (by positivity) hi0]
+        have ha := annKernelMass_nonneg n (by positivity :
+          (0:ℝ) ≤ (Hf n:ℝ)/((i:ℝ)*(n:ℝ)))
+        have hexp : (GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ))))
+              * ((i:ℝ)+1)
+            = GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ)))
+                + GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((i:ℝ)*(n:ℝ))) * (i:ℝ) := by
+          ring
+        linarith [ha, hexp]
+      linarith
+    -- main term via Abel summation
+    have hmain := HiWin.weighted_prefix_lower A (Q1f n) (fun q => HiWin.F n q) w
+      ((e:ℝ)/200*A) hAB (mul_nonneg (div_pos he (by norm_num)).le (Nat.cast_nonneg A))
+      hwnonneg hwmono (fun i hiA hiB => hprefix i hiA hiB)
+    have hmain' : -((e:ℝ)/200*A*w A) ≤ ∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q * w q :=
+      hmain
+    have hmain'' : -((e:ℝ)/100*n) ≤ ∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q * w q := by
+      have hMHA := kernelMass_le_card n ((Hf n:ℝ)/((A:ℝ)*(n:ℝ))) (by positivity)
+        (Hf_div_qn_le_half n A hn (lt_of_lt_of_le (by norm_num : (0:ℕ) < 1) hA1))
+      have hAR : (A:ℝ) ≠ 0 := ne_of_gt (by exact_mod_cast hA1)
+      have hwA : (e:ℝ)/200*A*w A
+          = (e:ℝ)/200 * GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((A:ℝ)*(n:ℝ))) := by
+        simp only [hwdef]; field_simp
+      have h1 : (e:ℝ)/200*A*w A ≤ (e:ℝ)/100*n := by
+        rw [hwA]
+        have h21 : (e:ℝ)/200*((n:ℝ)+1) ≤ (e:ℝ)/200*(2*n) := by
+          apply mul_le_mul_of_nonneg_left _ (div_pos he (by norm_num)).le
+          linarith [hnR]
+        have h22 : (e:ℝ)/200*(2*n) = (e:ℝ)/100*n := by ring
+        calc (e:ℝ)/200 * GoldbachExplicitModeledMajor.kernelMass n ((Hf n:ℝ)/((A:ℝ)*(n:ℝ)))
+            ≤ (e:ℝ)/200*((n:ℝ)+1) := mul_le_mul_of_nonneg_left hMHA (div_pos he (by norm_num)).le
+          _ ≤ (e:ℝ)/100*n := by linarith [h21, h22]
+      linarith [hmain', h1]
+    -- the inner-radius remainder, bounded absolutely via the totient tail
+    have hhside : |∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q *
+        (GoldbachExplicitModeledMajor.kernelMass n
+          ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)|
+        ≤ (e:ℝ)/100*n := by
+      have hC : (0:ℝ) ≤ 2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n := by positivity
+      have hstep : ∀ q : ℕ, q ∈ Finset.Ioc A (Q1f n) →
+          |HiWin.F n q * (GoldbachExplicitModeledMajor.kernelMass n
+              ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)|
+          ≤ (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) * (1/((q:ℝ)*q.totient)) := by
+        intro q hq
+        have hAq : A < q := (Finset.mem_Ioc.mp hq).1
+        have hq1 : 1 < q := Nat.lt_of_le_of_lt hA1 hAq
+        have hq' : 0 < q := Nat.lt_trans (Nat.zero_lt_one) hq1
+        have hq0 : (0:ℝ) < q := by exact_mod_cast hq'
+        have hφ0 : (0:ℝ) < q.totient := by exact_mod_cast Nat.totient_pos.mpr hq'
+        have hM0 : 0 ≤ GoldbachExplicitModeledMajor.kernelMass n
+            ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) :=
+          annKernelMass_nonneg n (annInner_nonneg n q hn hq')
+        calc |HiWin.F n q * (GoldbachExplicitModeledMajor.kernelMass n
+              ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)|
+            = |HiWin.F n q| * (GoldbachExplicitModeledMajor.kernelMass n
+              ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q) := by
+              rw [abs_mul, abs_of_nonneg (div_nonneg hM0 (Nat.cast_nonneg q))]
+          _ ≤ ((q:ℝ)/(q.totient:ℝ)) * (GoldbachExplicitModeledMajor.kernelMass n
+              ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q) := by
+              have h3 := abs_modelCoeff_le_inv_totient n q hq'
+              have h4 := mul_le_mul_of_nonneg_left h3 (le_of_lt hq0)
+              rw [HiWin_F_eq_modelCoeff n q hq', abs_mul, abs_of_pos (Nat.cast_pos.mpr hq')]
+              have h5 := mul_le_mul_of_nonneg_right h4
+                (div_nonneg hM0 (Nat.cast_nonneg q))
+              have h6 : (q:ℝ) * (1/(q.totient:ℝ)) * (GoldbachExplicitModeledMajor.kernelMass n
+                  ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)
+                  = ((q:ℝ)/(q.totient:ℝ)) * (GoldbachExplicitModeledMajor.kernelMass n
+                  ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q) := by
+                field_simp
+              exact h5.trans h6.le
+          _ ≤ ((q:ℝ)/(q.totient:ℝ)) *
+              (2*((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ)))*((n:ℝ)+1)^2/q) :=
+              mul_le_mul_of_nonneg_left
+                (div_le_div_of_nonneg_right
+                  (kernelMass_le_length n _ (annInner_nonneg n q hn hq')) (Nat.cast_nonneg q))
+                (div_nonneg (Nat.cast_nonneg q) (le_of_lt hφ0))
+          _ = (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) * (1/((q:ℝ)*q.totient)) := by
+              field_simp
+      have htail : ∑ q ∈ Finset.Ioc A (Q1f n), 1/((q:ℝ)*q.totient) ≤ 8/A := by
+        have h3 := HiWin.totient_tail A 1 (Q1f n) (by norm_num)
+        rw [Nat.cast_one, mul_one] at h3
+        have h1 : ∑ q ∈ Finset.Icc 1 (Q1f n), (if A < 1*q then 1/((q:ℝ)*q.totient) else 0)
+            = ∑ q ∈ Finset.Ioc A (Q1f n), 1/((q:ℝ)*q.totient) := by
+          rw [← Finset.sum_filter]
+          have hfilter : (Finset.Icc 1 (Q1f n)).filter (fun q : ℕ => A < 1*q)
+              = Finset.Ioc A (Q1f n) := by
+            ext q
+            simp only [Finset.mem_filter, Finset.mem_Icc, Finset.mem_Ioc, one_mul]
+            omega
+          rw [hfilter]
+        rw [h1] at h3
+        have hApos : (0:ℝ) < (A:ℝ) := by
+          have hAn : (0:ℕ) < A := by omega
+          exact_mod_cast hAn
+        exact (le_div_iff₀ hApos).mpr (by rw [mul_comm]; exact h3)
+      calc |∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q *
+              (GoldbachExplicitModeledMajor.kernelMass n
+                ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)|
+          ≤ ∑ q ∈ Finset.Ioc A (Q1f n), |HiWin.F n q *
+              (GoldbachExplicitModeledMajor.kernelMass n
+                ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)| :=
+            Finset.abs_sum_le_sum_abs _ _
+        _ ≤ ∑ q ∈ Finset.Ioc A (Q1f n),
+              (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) * (1/((q:ℝ)*q.totient)) :=
+            Finset.sum_le_sum (fun q hq => hstep q hq)
+        _ = (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) *
+              ∑ q ∈ Finset.Ioc A (Q1f n), 1/((q:ℝ)*q.totient) := by
+            rw [Finset.mul_sum]
+        _ ≤ (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) * (8/A) :=
+            mul_le_mul_of_nonneg_left htail hC
+        _ ≤ (e:ℝ)/100*n := by
+            have hT : (0:ℝ) < (6400:ℝ)*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/e :=
+              div_pos (mul_pos (mul_pos (by norm_num : (0:ℝ) < 6400)
+                (lt_of_lt_of_le (by norm_num : (0:ℝ) < 1) hQR))
+                (Real.rpow_pos_of_pos hn0 _)) he
+            have hA8 : (8:ℝ)/A ≤ (8:ℝ)/((6400:ℝ)*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/e) :=
+              (div_le_div_iff₀ (by exact_mod_cast hA1) hT).mpr
+                (mul_le_mul_of_nonneg_left hAthR (by norm_num))
+            have hne : (2*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)*((n:ℝ)+1)^2/n) *
+                ((8:ℝ)/((6400:ℝ)*(Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/e))
+                = (e:ℝ)*((n:ℝ)+1)^2/(400*n) := by
+              field_simp
+              norm_num
+            have hsq4 : ((n:ℝ)+1)^2 ≤ 4*(n:ℝ)^2 := by
+              have hp1 : (n:ℝ) + 1 ≤ 2*(n:ℝ) := by linarith [hnR]
+              have hp2 : (0:ℝ) ≤ (n:ℝ) + 1 := by linarith
+              calc ((n:ℝ)+1)^2 ≤ (2*(n:ℝ))^2 := pow_le_pow_left₀ hp2 hp1 2
+                _ = 4*(n:ℝ)^2 := by ring
+            have h6 : (e:ℝ)*((n:ℝ)+1)^2/(400*n) ≤ (e:ℝ)/100*n := by
+              have h6a : (e:ℝ)*((n:ℝ)+1)^2/(400*n) ≤ (e:ℝ)*n/100 := by
+                rw [div_le_div_iff₀ (mul_pos (by norm_num) hn0) (by norm_num : (0:ℝ) < 100)]
+                nlinarith [hsq4, mul_nonneg (by norm_num : (0:ℝ) ≤ 100) he.le]
+              have h6b : (e:ℝ)*n/100 = (e:ℝ)/100*n := by ring
+              exact h6a.trans h6b.le
+            have h7 := mul_le_mul_of_nonneg_left hA8 hC
+            rw [hne] at h7
+            linarith [h7, h6]
+    -- assemble: tail = main − h-side ≥ −(e/100)n − (e/100)n = −(e/50)n
+    have hsplit : ∑ q ∈ Finset.Ioc A (Q1f n), modelCoeff n q * annMassOuter n q
+        = (∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q * w q)
+          - (∑ q ∈ Finset.Ioc A (Q1f n), HiWin.F n q *
+              (GoldbachExplicitModeledMajor.kernelMass n
+                ((Qf n:ℝ)*(n:ℝ)^(1/6:ℝ)/((q:ℝ)*(n:ℝ))) / q)) := by
+      rw [← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun q hq => ?_
+      have hq1 : 1 < q := Nat.lt_of_le_of_lt hA1 (Finset.mem_Ioc.mp hq).1
+      have hq' : 0 < q := Nat.lt_trans (Nat.zero_lt_one) hq1
+      have hqR : (q:ℝ) ≠ 0 := ne_of_gt (by exact_mod_cast hq')
+      have hconn : HiWin.F n q = (q:ℝ) * modelCoeff n q := HiWin_F_eq_modelCoeff n q hq'
+      unfold annMassOuter
+      simp only [hwdef]
+      rw [hconn]
+      field_simp
+    rw [hsplit]
+    have habs := abs_le.mp hhside
+    have heq : (e:ℝ)/50*n = 2*((e:ℝ)/100*n) := by ring
+    linarith [hmain', habs.1, heq]
+  · -- empty window
+    have hlt : ¬(A < Q1f n) := by omega
+    rw [Finset.Ioc_eq_empty hlt, Finset.sum_empty]
+    have hpos : (0:ℝ) ≤ e/50 := le_of_lt (div_pos he (by norm_num : (0:ℝ) < 50))
+    linarith [mul_nonneg hpos (Nat.cast_nonneg n)]
+
+end HighWindow
