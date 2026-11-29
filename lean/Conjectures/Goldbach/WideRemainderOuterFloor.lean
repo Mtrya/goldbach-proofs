@@ -9780,3 +9780,88 @@ theorem sum_div_totient_le_three_pow (n : ℕ) (hn : Squarefree n) :
     linarith
 
 end DivisorSumTotient
+
+
+section DivisorSumTotientGeneral
+
+open Nat ArithmeticFunction
+
+/-! ### 一般除子和恒等式：Σ_{g|n} g/φ(g) = Π_{p^k‖n} (1 + k·p/(p-1))
+
+`hlow` 小除子加权和需要的 `D_full(n) := Σ_{g|n} g/φ(g)` 的**精确**公式。
+注意它对含素数幂的 n 与 squarefree 情形不同：p^a‖n 的因子是 `1 + a·p/(p-1)`，
+而非 `(2p-1)/(p-1)`。证明走 Dirichlet 卷积：`g ↦ g/φ(g)` 乘性，
+故 `Fdiv = totQuot * ζ` 乘性，再用 `multiplicative_factorization` 归到素数幂。 -/
+
+/-- `g ↦ g/φ(g)` viewed as an arithmetic function, so that the divisor sum
+`Σ_{g|n} g/φ(g)` is the Dirichlet product with `ζ` and hence multiplicative. -/
+noncomputable def totQuot : ArithmeticFunction ℝ :=
+  ⟨fun g => (g:ℝ)/(Nat.totient g : ℝ), by
+    rw [Nat.totient_zero]; exact zero_div _⟩
+
+@[simp] lemma totQuot_apply (g : ℕ) : totQuot g = (g:ℝ)/(Nat.totient g : ℝ) := rfl
+
+lemma totQuot_isMult : totQuot.IsMultiplicative := by
+  rw [ArithmeticFunction.IsMultiplicative.iff_ne_zero]
+  refine ⟨by simp [totQuot, Nat.totient_one], ?_⟩
+  intro m n hm0 hn0 hcop
+  have hφm : (Nat.totient m : ℝ) ≠ 0 := by exact_mod_cast (Nat.totient_eq_zero.not.mpr hm0)
+  have hφn : (Nat.totient n : ℝ) ≠ 0 := by exact_mod_cast (Nat.totient_eq_zero.not.mpr hn0)
+  show ((m*n:ℕ):ℝ)/(Nat.totient (m*n):ℝ)
+      = ((m:ℝ)/(Nat.totient m:ℝ)) * ((n:ℝ)/(Nat.totient n:ℝ))
+  rw [Nat.totient_mul hcop, Nat.cast_mul, Nat.cast_mul]
+  field_simp
+
+/-- The divisor sum `Σ_{g|n} g/φ(g)` as an arithmetic function. -/
+noncomputable def Fdiv : ArithmeticFunction ℝ := totQuot * (ArithmeticFunction.zeta : ArithmeticFunction ℝ)
+
+lemma Fdiv_isMult : Fdiv.IsMultiplicative :=
+  totQuot_isMult.mul ArithmeticFunction.isMultiplicative_zeta.natCast
+
+lemma Fdiv_apply (n : ℕ) : Fdiv n = ∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ) := by
+  rw [Fdiv, coe_mul_zeta_apply]
+  simp
+
+/-- Key prime-power evaluation: `p^(m+1)/φ(p^(m+1)) = p/(p-1)`. -/
+lemma tot_quot_prime_pow_succ (p : ℕ) (hp : p.Prime) (m : ℕ) :
+    ((p^(m+1):ℕ):ℝ)/(Nat.totient (p^(m+1)):ℝ) = (p:ℝ)/((p:ℝ)-1) := by
+  have hp2 : (2:ℝ) ≤ (p:ℝ) := by exact_mod_cast hp.two_le
+  have hpm : (p:ℝ) ≠ 0 := by exact_mod_cast hp.ne_zero
+  have hp1 : ((p:ℝ)-1) ≠ 0 := by linarith
+  rw [Nat.totient_prime_pow_succ hp m, Nat.cast_pow, Nat.cast_mul, Nat.cast_pow,
+      Nat.cast_sub hp.one_lt.le, Nat.cast_one]
+  have hpmn : ((p:ℝ)^m) ≠ 0 := pow_ne_zero _ hpm
+  rw [pow_succ]
+  field_simp
+
+lemma Fdiv_prime_pow (p : ℕ) (hp : p.Prime) (k : ℕ) :
+    Fdiv (p^k) = 1 + (k:ℝ)*(p:ℝ)/((p:ℝ)-1) := by
+  rw [Fdiv_apply, Nat.sum_divisors_prime_pow hp, Finset.sum_range_succ']
+  have h0 : ((p^0:ℕ):ℝ)/(Nat.totient (p^0):ℝ) = 1 := by simp
+  have hsum : ∑ x ∈ Finset.range k, ((p^(x+1):ℕ):ℝ)/(Nat.totient (p^(x+1)):ℝ)
+            = (k:ℝ)*((p:ℝ)/((p:ℝ)-1)) := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+        rw [Finset.sum_range_succ, ih, tot_quot_prime_pow_succ p hp k]
+        push_cast
+        ring
+  rw [h0, hsum]
+  ring
+
+/-- **一般除子和恒等式**：对 `n ≠ 0`，
+`Σ_{g|n} g/φ(g) = Π_{p^k‖n} (1 + k·p/(p-1))`。
+特别地，含素数幂时不能再用 squarefree 的 `(2p-1)/(p-1)`。 -/
+theorem sum_div_totient_eq_prod_general (n : ℕ) (hn : n ≠ 0) :
+    (∑ g ∈ n.divisors, (g:ℝ)/(Nat.totient g : ℝ))
+      = n.factorization.prod fun p k => (1 + (k:ℝ)*(p:ℝ)/((p:ℝ)-1)) := by
+  have h1 : Fdiv n = n.factorization.prod (fun p k => Fdiv (p^k)) :=
+    ArithmeticFunction.IsMultiplicative.multiplicative_factorization Fdiv Fdiv_isMult hn
+  have h2 : n.factorization.prod (fun p k => Fdiv (p^k))
+          = n.factorization.prod (fun p k => (1 + (k:ℝ)*(p:ℝ)/((p:ℝ)-1))) := by
+    simp only [Finsupp.prod]
+    refine Finset.prod_congr rfl (fun p hp => ?_)
+    exact Fdiv_prime_pow p (Nat.prime_of_mem_primeFactors ((Nat.support_factorization n) ▸ hp)) _
+  rw [← Fdiv_apply, h1, h2]
+
+end DivisorSumTotientGeneral
