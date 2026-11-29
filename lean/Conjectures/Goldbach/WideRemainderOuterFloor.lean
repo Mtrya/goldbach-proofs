@@ -8011,6 +8011,194 @@ lemma modelCoeff_abs_le (n q : ℕ) (hq : 0 < q) :
     rw [hmc, abs_zero]
     exact div_nonneg (Nat.cast_nonneg _) (sq_nonneg _)
 
+/-! ### 高窗计数恒等式：`∑_{d ∣ m, squarefree} 1/φ(d) = m/φ(m)` -/
+
+/-- Sum–product expansion over the powerset of a finite set of primes:
+`∑_{t ⊆ s} ∏_{p ∈ t} f p = ∏_{p ∈ s} (1 + f p)`. -/
+theorem powerset_sum_prod (f : ℕ → ℚ) (s : Finset ℕ) :
+    ∑ t ∈ s.powerset, ∏ p ∈ t, f p = ∏ p ∈ s, (1 + f p) := by
+  classical
+  induction s using Finset.induction with
+  | empty => simp
+  | insert a s ha ih =>
+    have hps : (insert a s).powerset = s.powerset ∪ Finset.image (fun t => insert a t) s.powerset := by
+      apply Finset.ext
+      intro t
+      constructor
+      · intro ht
+        have htp : t ⊆ insert a s := Finset.mem_powerset.mp ht
+        rw [Finset.mem_union, Finset.mem_image]
+        by_cases hain : a ∈ t
+        · right
+          refine ⟨t.erase a, ?_, ?_⟩
+          · rw [Finset.mem_powerset]
+            intro p hp
+            have h1 : p ≠ a ∧ p ∈ t := Finset.mem_erase.mp hp
+            rcases Finset.mem_insert.mp (htp h1.2) with h2 | h2
+            · exact absurd h2 h1.1
+            · exact h2
+          · rw [Finset.insert_erase hain]
+        · left
+          rw [Finset.mem_powerset]
+          intro p hp
+          rcases Finset.mem_insert.mp (htp hp) with h2 | h2
+          · exact absurd (h2 ▸ hp) hain
+          · exact h2
+      · intro ht
+        rw [Finset.mem_union, Finset.mem_image] at ht
+        rcases ht with h | ⟨u, hu, heq⟩
+        · rw [Finset.mem_powerset]
+          exact (Finset.mem_powerset.mp h).trans (Finset.subset_insert a s)
+        · rw [← heq]
+          rw [Finset.mem_powerset]
+          intro p hp
+          rcases Finset.mem_insert.mp hp with h2 | h2
+          · exact h2 ▸ Finset.mem_insert_self a s
+          · exact Finset.mem_insert_of_mem (Finset.mem_powerset.mp hu h2)
+    have hinj : ∀ x ∈ s.powerset, ∀ y ∈ s.powerset,
+        (fun t => insert a t) x = (fun t => insert a t) y → x = y := by
+      intro x hx y hy hxy
+      apply Finset.ext
+      intro p
+      rw [Finset.mem_powerset] at hx hy
+      have hxy'' := Finset.ext_iff.mp hxy p
+      simp only [Finset.mem_insert] at hxy''
+      have hxy' : p ∈ insert a x ↔ p ∈ insert a y := by
+        constructor
+        · intro hp
+          rcases hxy''.mp (Finset.mem_insert.mp hp) with h | h
+          · exact h ▸ Finset.mem_insert_self a y
+          · exact Finset.mem_insert_of_mem h
+        · intro hp
+          rcases hxy''.mpr (Finset.mem_insert.mp hp) with h | h
+          · exact h ▸ Finset.mem_insert_self a x
+          · exact Finset.mem_insert_of_mem h
+      constructor
+      · intro hp
+        have hix : p ∈ insert a x := Finset.mem_insert_of_mem hp
+        rcases Finset.mem_insert.mp (hxy'.mp hix) with h | h
+        · exfalso
+          apply ha
+          have hax : a ∈ x := h ▸ hp
+          exact hx hax
+        · exact h
+      · intro hp
+        have hiy : p ∈ insert a y := Finset.mem_insert_of_mem hp
+        rcases Finset.mem_insert.mp (hxy'.mpr hiy) with h | h
+        · exfalso
+          apply ha
+          have hay : a ∈ y := h ▸ hp
+          exact hy hay
+        · exact h
+    have hdisj : Disjoint s.powerset (Finset.image (fun t => insert a t) s.powerset) := by
+      rw [Finset.disjoint_iff_ne]
+      intro x hx y hy hcon
+      obtain ⟨u, hu, heq⟩ := Finset.mem_image.mp hy
+      have hy' : a ∈ insert a u := Finset.mem_insert_self _ _
+      have hx' : a ∉ x := fun h => ha (Finset.mem_powerset.mp hx h)
+      exact hx' (by rw [hcon, ← heq]; exact hy')
+    have h1 : ∀ t ∈ s.powerset, (∏ p ∈ insert a t, f p) = f a * ∏ p ∈ t, f p := by
+      intro t ht
+      exact Finset.prod_insert (fun h => ha (Finset.mem_powerset.mp ht h))
+    rw [hps, Finset.sum_union hdisj, Finset.sum_image hinj, Finset.prod_insert ha, ← ih,
+      Finset.sum_congr rfl (fun t ht => h1 t ht), Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun t _ => by ring
+
+/-- Pointwise reciprocal of a finite product is the product of reciprocals. -/
+theorem prod_inv_eq (s : Finset ℕ) (g : ℕ → ℚ) :
+    (∏ p ∈ s, g p)⁻¹ = ∏ p ∈ s, (g p)⁻¹ := by
+  classical
+  induction s using Finset.induction with
+  | empty => simp
+  | insert a s ha ih =>
+    rw [Finset.prod_insert ha, mul_inv, ih, Finset.prod_insert ha]
+
+/-- Totient of a product of distinct primes, in `ℚ`. -/
+theorem totient_prod_of_primes (t : Finset ℕ) (ht : ∀ p ∈ t, p.Prime) :
+    ((Nat.totient (∏ p ∈ t, p) : ℕ) : ℚ) = ∏ p ∈ t, ((p - 1 : ℕ) : ℚ) := by
+  classical
+  induction t using Finset.induction with
+  | empty => simp [Nat.totient_one]
+  | insert a t ha ih =>
+    have hap : a.Prime := ht a (Finset.mem_insert_self _ _)
+    have ht' : ∀ p ∈ t, p.Prime := fun p hp => ht p (Finset.mem_insert_of_mem hp)
+    have hcop : a.Coprime (∏ p ∈ t, p) := by
+      rw [Nat.coprime_prod_right_iff]
+      intro p hp
+      have hpp : p.Prime := ht' p hp
+      have hne : a ≠ p := fun h => ha (h ▸ hp)
+      rw [Nat.coprime_iff_gcd_eq_one]
+      rcases (Nat.dvd_prime hap).mp (Nat.gcd_dvd_left a p) with h | h
+      · exact h
+      · exfalso
+        have hdp : a ∣ p := h ▸ Nat.gcd_dvd_right a p
+        rcases (Nat.dvd_prime hpp).mp hdp with h' | h'
+        · exact hap.ne_one h'
+        · exact hne h'
+    rw [Finset.prod_insert ha, Nat.totient_mul hcop]
+    push_cast [ih ht']
+    rw [Finset.prod_insert ha, Nat.totient_prime hap]
+
+/-- `m/φ(m) = ∏_{p ∣ m} p/(p−1)`. -/
+theorem m_div_totient_eq_prod (m : ℕ) (hm : m ≠ 0) :
+    ((m:ℚ) / (Nat.totient m : ℕ)) = ∏ p ∈ Nat.primeFactors m, ((p:ℚ) / (p - 1)) := by
+  have hmQ : (m:ℚ) ≠ 0 := by exact_mod_cast hm
+  have h := Nat.totient_eq_mul_prod_factors m
+  rw [h, div_eq_inv_mul, mul_inv, mul_comm (m:ℚ)⁻¹, mul_assoc,
+    inv_mul_cancel₀ hmQ, mul_one, prod_inv_eq]
+  apply Finset.prod_congr rfl
+  intro p hp
+  have hpp : p.Prime := Nat.prime_of_mem_primeFactors hp
+  have hp0 : (p:ℚ) ≠ 0 := by exact_mod_cast hpp.ne_zero
+  have hp1 : ((p:ℚ) - 1) ≠ 0 := by
+    have h2 : (2:ℚ) ≤ p := by exact_mod_cast hpp.two_le
+    linarith
+  have hkey : ((1:ℚ) - (p:ℚ)⁻¹) = ((p:ℚ) - 1)/p := by
+    rw [eq_comm, div_eq_iff hp0, sub_mul, inv_mul_cancel₀ hp0]
+    ring
+  rw [hkey, inv_div]
+
+/-- **Squarefree-divisor identity.**  `∑_{d ∣ m, squarefree} 1/φ(d) = m/φ(m)`:
+expand over the powerset of the prime factors and use the sum–product formula. -/
+theorem sum_inv_totient_eq (m : ℕ) (hm : m ≠ 0) :
+    (∑ d ∈ m.divisors with Squarefree d, (1:ℚ)/(Nat.totient d)) = (m:ℚ)/(Nat.totient m) := by
+  rw [Nat.sum_divisors_filter_squarefree hm]
+  have hbridge : (UniqueFactorizationMonoid.normalizedFactors m).toFinset = Nat.primeFactors m := by
+    rw [Nat.factors_eq m]
+    rfl
+  rw [hbridge]
+  have hterm : ∀ i ∈ (Nat.primeFactors m).powerset,
+      ((1:ℚ)/(Nat.totient i.val.prod)) = ∏ p ∈ i, ((1:ℚ)/((p:ℚ) - 1)) := by
+    intro i hi
+    have hprimes : ∀ p ∈ i, p.Prime := fun p hp =>
+      Nat.prime_of_mem_primeFactors ((Finset.mem_powerset.mp hi) hp)
+    have hphi := totient_prod_of_primes i hprimes
+    have hprod : (∏ p ∈ i, p) = i.val.prod := by
+      rw [Finset.prod_eq_multiset_prod]
+      show (i.val.map id).prod = i.val.prod
+      rw [Multiset.map_id]
+    rw [← hprod, hphi, ← inv_eq_one_div, prod_inv_eq]
+    apply Finset.prod_congr rfl
+    intro p hp
+    rw [inv_eq_one_div, Nat.cast_sub (hprimes p hp).one_le]
+    simp
+  rw [Finset.sum_congr rfl (fun i hi => hterm i hi), powerset_sum_prod,
+    m_div_totient_eq_prod m hm]
+  apply Finset.prod_congr rfl
+  intro p hp
+  have hpp : p.Prime := Nat.prime_of_mem_primeFactors hp
+  have hp1 : ((p:ℚ) - 1) ≠ 0 := by
+    have h2 : (2:ℚ) ≤ p := by exact_mod_cast hpp.two_le
+    linarith
+  have hmul : ((1:ℚ) + 1/((p:ℚ) - 1)) * ((p:ℚ) - 1) = (p:ℚ) := by
+    have h2 : ((1:ℚ)/((p:ℚ) - 1)) * ((p:ℚ) - 1) = 1 := by
+      rw [← inv_eq_one_div, inv_mul_cancel₀ hp1]
+    calc ((1:ℚ) + 1/((p:ℚ) - 1)) * ((p:ℚ) - 1)
+        = ((p:ℚ) - 1) + ((1:ℚ)/((p:ℚ) - 1)) * ((p:ℚ) - 1) := by ring
+      _ = ((p:ℚ) - 1) + 1 := by rw [h2]
+      _ = (p:ℚ) := by ring
+  rw [eq_comm, div_eq_iff hp1, hmul]
+
 /-- **High-window model floor.**  The tail of the kernel-collapse model over the
 high moduli `A < q ≤ Q₁` is bounded below by `−(e/50)·n` for a cutoff `A` above
 the low window `Q < q ≤ A`.  The low window itself is the open core of the model
